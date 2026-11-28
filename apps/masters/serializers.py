@@ -1,0 +1,142 @@
+from rest_framework import serializers
+
+from .models import (
+    Airport,
+    BillingItem,
+    CargoSize,
+    CargoType,
+    Currency,
+    Customer,
+    Flight,
+    Line,
+    Location,
+    Port,
+    Tax,
+    Unit,
+    Vessel,
+)
+
+
+class ClientUniqueMixin:
+    def exists_for_client(self, model, field, value):
+        qs = model.objects.filter(
+            client_id=self.context["request"].user.client_id, **{f"{field}__iexact": value}
+        )
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        return qs.exists()
+
+
+class CurrencySerializer(ClientUniqueMixin, serializers.ModelSerializer):
+    class Meta:
+        model = Currency
+        fields = ["id", "code", "name", "fy_code", "status", "symbol", "central_id"]
+
+    def validate_code(self, value):
+        value = value.strip().upper()
+        if self.exists_for_client(Currency, "code", value):
+            raise serializers.ValidationError("This currency code already exists.")
+        return value
+    
+    def validate_name(self, value):
+        value = value.strip()
+        if self.exists_for_client(Currency, "name", value):
+            raise serializers.ValidationError("This currency name already exists.")
+        return value
+
+
+class TaxSerializer(ClientUniqueMixin, serializers.ModelSerializer):
+    class Meta:
+        model = Tax
+        fields = [
+            "id", "code", "name", "fy_code", "tax_type", "cgst", "sgst", "igst", "gst",
+            "cal_method", "description", "status", "central_id"
+        ]
+
+    def validate_code(self, value):
+        value = value.strip().upper()
+        if self.exists_for_client(Tax, "code", value):
+            raise serializers.ValidationError("This tax code already exists.")
+        return value
+    
+    def validate_name(self, value):
+        value = value.strip()
+        if self.exists_for_client(Tax, "name", value):
+            raise serializers.ValidationError("This tax name already exists.")
+        return value
+
+
+class CodedSerializer(ClientUniqueMixin, serializers.ModelSerializer):
+    """Upper-cases the code and keeps it unique within the company."""
+
+    def validate_code(self, value):
+        value = value.strip().upper()
+        if self.exists_for_client(self.Meta.model, "code", value):
+            raise serializers.ValidationError("This code already exists.")
+        return value
+
+
+class BillingItemSerializer(CodedSerializer):
+    class Meta:
+        model = BillingItem
+        fields = ["id", "code", "name", "fy_code", "print_description"]
+
+
+class VesselSerializer(CodedSerializer):
+    class Meta:
+        model = Vessel
+        fields = ["id", "code", "name", "fy_code", "owner"]
+
+
+class LocationSerializer(CodedSerializer):
+    class Meta:
+        model = Location
+        fields = ["id", "code", "name", "fy_code", "location"]
+
+
+class UnitSerializer(CodedSerializer):
+    class Meta:
+        model = Unit
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class PortSerializer(CodedSerializer):
+    class Meta:
+        model = Port
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class AirportSerializer(CodedSerializer):
+    class Meta:
+        model = Airport
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class FlightSerializer(CodedSerializer):
+    class Meta:
+        model = Flight
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class CargoSizeSerializer(CodedSerializer):
+    class Meta:
+        model = CargoSize
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class CargoTypeSerializer(CodedSerializer):
+    class Meta:
+        model = CargoType
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class LineSerializer(CodedSerializer):
+    class Meta:
+        model = Line
+        fields = ["id", "code", "name", "fy_code"]
+
+
+class CustomerSerializer(CodedSerializer):
+    class Meta:
+        model = Customer
+        fields = ["id", "code", "name", "fy_code", "phone", "address", "country"]

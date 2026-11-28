@@ -1,0 +1,183 @@
+from decimal import Decimal
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+class Currency(models.Model):
+    # Status choices matching central API
+    STATUS_CHOICES = [
+        ("ACTIVE", "Active"),
+        ("INACTIVE", "Inactive"),
+    ]
+    
+    client_id = models.CharField(max_length=50, db_index=True)
+    code = models.CharField(max_length=20)  # ISO 4217 code (e.g., INR, USD, EUR)
+    name = models.CharField(max_length=100)  # Currency name (e.g., Indian Rupee)
+    fy_code = models.CharField(max_length=30, blank=True, default="")  # Financial year code
+    
+    # Status (ACTIVE/INACTIVE from central API)
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default="ACTIVE"
+    )
+    
+    # Optional local fields (not in central API)
+    symbol = models.CharField(max_length=10, blank=True)  # Optional currency symbol
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    central_id = models.IntegerField(null=True, blank=True)  # Reference to central DB
+
+    class Meta:
+        ordering = ["code"]
+        unique_together = ("client_id", "code", "fy_code")
+        verbose_name_plural = "currencies"
+
+    def __str__(self):
+        return f"{self.code} ({self.name})"
+
+
+class Tax(models.Model):
+    # India tax record (supports CGST, SGST, IGST, GST components)
+    TAX_TYPE_CHOICES = [
+        ("GST", "GST"),
+        ("VAT", "VAT"),
+        ("HST", "HST"),
+        ("PST", "PST"),
+        ("OTHER", "Other"),
+    ]
+    
+    CALC_METHOD_CHOICES = [
+        ("PERCENTAGE", "Percentage"),
+        ("FIXED", "Fixed Amount"),
+    ]
+    
+    STATUS_CHOICES = [
+        ("ACTIVE", "Active"),
+        ("INACTIVE", "Inactive"),
+    ]
+    
+    client_id = models.CharField(max_length=50, db_index=True)
+    code = models.CharField(max_length=20)  # e.g., "GST18"
+    name = models.CharField(max_length=100)  # e.g., "GST 18%"
+    fy_code = models.CharField(max_length=30, blank=True, default="")  # Financial year code
+    
+    # Tax type
+    tax_type = models.CharField(max_length=50, choices=TAX_TYPE_CHOICES, default="GST", blank=True)
+    
+    # India-specific GST components (optional, defaults to 0.00)
+    cgst = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Central GST component"
+    )
+    sgst = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="State GST component"
+    )
+    igst = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Integrated GST component"
+    )
+    gst = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Total GST rate"
+    )
+    
+    # Calculation method (required)
+    cal_method = models.CharField(
+        max_length=50, choices=CALC_METHOD_CHOICES, default="PERCENTAGE"
+    )
+    
+    # Description
+    description = models.CharField(max_length=255, blank=True)
+    
+    # Status
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="ACTIVE")
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    central_id = models.IntegerField(null=True, blank=True)  # Reference to central DB
+
+    class Meta:
+        ordering = ["name"]
+        unique_together = ("client_id", "code", "fy_code")
+        verbose_name_plural = "taxes"
+
+    def __str__(self):
+        return f"{self.name} ({self.client_id})"
+
+
+class MasterBase(models.Model):
+    client_id = models.CharField(max_length=50, db_index=True)
+    code = models.CharField(max_length=20)
+    fy_code = models.CharField(max_length=30, blank=True, default="")  # Financial year code
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["code"]
+        constraints = [
+            models.UniqueConstraint(fields=["client_id", "code", "fy_code"], name="%(app_label)s_%(class)s_client_code_fy_uniq")
+        ]
+
+    def __str__(self):
+        return f"{self.code} ({self.client_id})"
+
+
+class NamedMaster(MasterBase):
+    name = models.CharField(max_length=150)
+
+    class Meta(MasterBase.Meta):
+        abstract = True
+
+
+# ---------- Masters ----------
+
+
+class BillingItem(NamedMaster):
+    print_description = models.CharField(max_length=255, blank=True)
+
+
+class Vessel(NamedMaster):  # name = vessel name
+    owner = models.CharField(max_length=150, blank=True)
+
+
+class Location(NamedMaster):  # code = UN code
+    location = models.CharField(max_length=150, blank=True)
+
+
+class Unit(NamedMaster):
+    pass
+
+
+class Port(NamedMaster):
+    pass
+
+
+class Airport(NamedMaster):
+    pass
+
+
+class Flight(NamedMaster):
+    pass
+
+
+class CargoSize(NamedMaster):
+    pass
+
+
+class CargoType(NamedMaster):
+    pass
+
+
+class Line(NamedMaster):
+    pass
+
+
+class Customer(NamedMaster):
+    phone = models.CharField(max_length=30, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+    country = models.CharField(max_length=100, blank=True)

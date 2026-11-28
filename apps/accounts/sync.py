@@ -1,0 +1,52 @@
+from django.db import transaction
+from django.utils import timezone
+
+from .central import fetch_company, fetch_open_year, fetch_user
+from .models import Company, ClientUser
+
+COMPANY_FIELDS = [
+    "email", "phone_number", "gst_number", "pan_number",
+    "address_line_1", "address_line_2", "city", "district", "state", "country",
+]
+
+
+def sync_from_central(client_id, username):
+    """Pull company, user and open financial year from central and save them locally."""
+    company = fetch_company(client_id)
+    cuser = fetch_user(client_id, username)
+    year = fetch_open_year(client_id)
+
+    client_defaults = {"synced_at": timezone.now()}
+    if company:
+        client_defaults["company"] = company.get("company_name") or ""
+        client_defaults["logo_url"] = company.get("logo_url") or ""
+        for field in COMPANY_FIELDS:
+            client_defaults[field] = company.get(field) or ""
+    if year:
+        client_defaults.update(
+            country_code=year.get("country_code") or "",
+            currency_code=year.get("currency_code") or "",
+            fy_code=year.get("fy_code") or "",
+            fy_from_date=year.get("from_date"),
+            fy_to_date=year.get("to_date"),
+            fy_status=year.get("status") or "",
+        )
+
+    user_defaults = {"is_active": True}
+    if cuser:
+        user_defaults.update(
+            first_name=cuser.get("first_name") or "",
+            last_name=cuser.get("last_name") or "",
+            email=cuser.get("email") or "",
+            phone_number=cuser.get("phone_number") or "",
+            user_role=(cuser.get("user_role") or "USER").upper(),
+            central_id=cuser.get("id"),
+            is_active=str(cuser.get("status", "ACTIVE")).upper() == "ACTIVE",
+        )
+
+    with transaction.atomic():
+        company, _ = Company.objects.update_or_create(client_id=client_id, defaults=client_defaults)
+        user, _ = ClientUser.objects.update_or_create(
+            client_id=client_id, username=username, defaults=user_defaults
+        )
+    return company, user

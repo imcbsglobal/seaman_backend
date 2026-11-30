@@ -20,9 +20,6 @@ class Currency(models.Model):
         max_length=20, choices=STATUS_CHOICES, default="ACTIVE"
     )
     
-    # Optional local fields (not in central API)
-    symbol = models.CharField(max_length=10, blank=True)  # Optional currency symbol
-    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     central_id = models.IntegerField(null=True, blank=True)  # Reference to central DB

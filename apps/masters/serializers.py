@@ -30,7 +30,7 @@ class ClientUniqueMixin:
 class CurrencySerializer(ClientUniqueMixin, serializers.ModelSerializer):
     class Meta:
         model = Currency
-        fields = ["id", "code", "name", "fy_code", "status", "symbol", "central_id"]
+        fields = ["id", "code", "name", "fy_code", "status", "central_id"]
 
     def validate_code(self, value):
         value = value.strip().upper()

@@ -230,11 +230,19 @@ def client_payload(info):
 
 
 def user_row(user, client=None):
+    password = None
+    if user.password_enc:
+        try:
+            password = decrypt(user.password_enc)
+        except Exception:
+            password = None
+    
     return {
         "id": user.id,
         "clientId": user.client_id,
         "company": client.company if client else "",
         "username": user.username,
+        "password": password,
         "isActive": user.is_active,
         "createdAt": user.created_at,
     }

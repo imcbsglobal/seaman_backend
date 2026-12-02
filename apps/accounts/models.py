@@ -43,8 +43,8 @@ class FinancialYearSetup(models.Model):
     """Financial year setup for each company, synced from central."""
     
     STATUS_CHOICES = [
-        ("ACTIVE", "Active"),
-        ("INACTIVE", "Inactive"),
+        ("OPEN", "Open"),
+        ("CLOSED", "Closed"),
     ]
     
     client_id = models.CharField(max_length=50, db_index=True)
@@ -54,7 +54,7 @@ class FinancialYearSetup(models.Model):
     status = models.CharField(
         max_length=10, 
         choices=STATUS_CHOICES, 
-        default="ACTIVE"
+        default="OPEN"
     )
     
     created_at = models.DateTimeField(auto_now_add=True)

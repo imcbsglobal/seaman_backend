@@ -1,8 +1,8 @@
 from django.db import transaction
 from django.utils import timezone
 
-from .central import fetch_company, fetch_open_year, fetch_user
-from .models import Company, ClientUser
+from .central import fetch_company, fetch_financial_years, fetch_user
+from .models import Company, ClientUser, FinancialYearSetup
 
 COMPANY_FIELDS = [
     "email", "phone_number", "gst_number", "pan_number",
@@ -11,10 +11,11 @@ COMPANY_FIELDS = [
 
 
 def sync_from_central(client_id, username):
-    """Pull company, user and open financial year from central and save them locally."""
+    """Pull company, user and financial-year records from central."""
     company = fetch_company(client_id)
     cuser = fetch_user(client_id, username)
-    year = fetch_open_year(client_id)
+    years = fetch_financial_years(client_id)
+    year = next((y for y in years if str(y.get("status", "")).upper() == "OPEN"), None)
 
     client_defaults = {"synced_at": timezone.now()}
     if company:
@@ -49,4 +50,14 @@ def sync_from_central(client_id, username):
         user, _ = ClientUser.objects.update_or_create(
             client_id=client_id, username=username, defaults=user_defaults
         )
+        for financial_year in years:
+            FinancialYearSetup.objects.update_or_create(
+                client_id=client_id,
+                fy_code=financial_year["fy_code"],
+                defaults={
+                    "f_from_date": financial_year["from_date"],
+                    "f_to_date": financial_year["to_date"],
+                    "status": str(financial_year["status"]).upper(),
+                },
+            )
     return company, user

@@ -22,7 +22,9 @@ def _get_list(path, params=None):
         data = res.json()
     except ValueError:
         raise ExternalServiceError("Unexpected response from the central server.")
-    return data if isinstance(data, list) else []
+    if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+        raise ExternalServiceError("Unexpected response from the central server.")
+    return data
 
 
 def _same(a, b):
@@ -65,10 +67,17 @@ def fetch_user(client_id, username):
 
 
 def fetch_open_year(client_id):
-    for y in _get_list("/api/financial-year/customer-wise/", {"client_id": client_id}):
-        if _same(y.get("client_id"), client_id) and str(y.get("status", "")).upper() == "OPEN":
+    for y in fetch_financial_years(client_id):
+        if str(y.get("status", "")).upper() == "OPEN":
             return y
     return None
+
+
+def fetch_financial_years(client_id):
+    """Return all central financial years for this client, including closed years."""
+    years = _get_list("/api/financial-year/customer-wise/", {"client_id": client_id})
+    return [year for year in years if _same(year.get("client_id"), client_id)]
+
 
 def _patch(path, payload):
     res = _request("PATCH", path, json=payload)

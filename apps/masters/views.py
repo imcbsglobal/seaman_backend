@@ -1,4 +1,5 @@
 from rest_framework import viewsets
+from rest_framework.pagination import PageNumberPagination
 
 from apps.accounts.models import Company
 from apps.accounts.permissions import IsClientUser
@@ -35,13 +36,20 @@ from .serializers import (
 )
 
 
+class StandardPagination(PageNumberPagination):
+    page_size = 100
+    page_size_query_param = 'page_size'
+    max_page_size = 1000
+
+
 class ClientScopedViewSet(viewsets.ModelViewSet):
     """List, create, update and delete, limited to the signed-in company's rows."""
 
     permission_classes = [IsClientUser]
+    pagination_class = StandardPagination
 
     def get_queryset(self):
-        return self.queryset.model.objects.filter(client_id=self.request.user.client_id)
+        return self.queryset.model.objects.filter(client_id=self.request.user.client_id).only('id', 'code', 'name', 'fy_code')
 
     def perform_create(self, serializer):
         client_id = self.request.user.client_id

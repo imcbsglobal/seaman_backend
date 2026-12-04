@@ -178,3 +178,26 @@ class Customer(NamedMaster):
     phone = models.CharField(max_length=30, blank=True)
     address = models.CharField(max_length=255, blank=True)
     country = models.CharField(max_length=100, blank=True)
+
+
+class User(NamedMaster):
+    """User master for managing company users (non-admin)."""
+    username = models.CharField(max_length=100, default="")  # Username for login
+    email = models.EmailField(blank=True)
+    password = models.CharField(max_length=255, blank=True)  # Hashed password
+    phone = models.CharField(max_length=30, blank=True)
+    role = models.CharField(max_length=50, blank=True)  # e.g., Manager, Executive, Operator
+    department = models.CharField(max_length=100, blank=True)
+    is_active = models.BooleanField(default=True)
+    central_id = models.IntegerField(null=True, blank=True)  # Reference to central user ID
+    synced_to_central = models.BooleanField(default=False)  # Track sync status
+    
+    class Meta(NamedMaster.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["client_id", "code", "fy_code"], name="masters_user_client_code_fy_uniq"),
+            models.UniqueConstraint(fields=["client_id", "username"], name="masters_user_client_username_uniq"),
+            models.UniqueConstraint(fields=["client_id", "email"], name="masters_user_client_email_uniq"),
+        ]
+    
+    def __str__(self):
+        return f"{self.name} ({self.username}) - {self.email}"

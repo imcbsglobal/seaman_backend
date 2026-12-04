@@ -7,11 +7,19 @@ TIMEOUT = 15
 
 
 def _request(method, path, **kwargs):
+    import sys
     url = f"{settings.CENTRAL_BASE_URL.rstrip('/')}{path}"
+    print(f"[_REQUEST] {method} {url}", file=sys.stderr)
     try:
-        return requests.request(method, url, timeout=TIMEOUT, **kwargs)
+        res = requests.request(method, url, timeout=TIMEOUT, **kwargs)
+        print(f"[_REQUEST] Response status: {res.status_code}", file=sys.stderr)
+        return res
     except requests.RequestException as exc:
+        print(f"[_REQUEST] RequestException: {type(exc).__name__}: {str(exc)}", file=sys.stderr)
         raise ExternalServiceError("Could not reach the central server.") from exc
+    except Exception as exc:
+        print(f"[_REQUEST] Unexpected error: {type(exc).__name__}: {str(exc)}", file=sys.stderr)
+        raise
 
 
 def _get_list(path, params=None):
@@ -178,5 +186,80 @@ def delete_currency_from_central(currency_id):
     Returns status_code (should be 204)
     """
     endpoint = f"/api/currency-master/currencies/{currency_id}/"
+    res = _request("DELETE", endpoint)
+    return res.status_code
+
+
+# ========== User Master Integration (Company Users) ==========
+
+def post_user_to_central(client_id, user_data):
+    """
+    Post a company user to the central API's user-master endpoint.
+    This creates a user record that can be used for central login.
+    
+    Required fields in user_data:
+    - first_name, last_name, username, email, phone_number
+    - password (for new users)
+    - user_role (ADMIN or USER)
+    - At least one product access flag must be true (claudius, trellisco, etc.)
+    
+    Returns (status_code, response_data)
+    """
+    import sys
+    endpoint = "/api/user-master/"
+    user_data["client_id"] = client_id
+    
+    print(f"[POST_USER] Sending POST to {endpoint}", file=sys.stderr)
+    print(f"[POST_USER] URL: {settings.CENTRAL_BASE_URL.rstrip('/')}{endpoint}", file=sys.stderr)
+    print(f"[POST_USER] Payload keys: {list(user_data.keys())}", file=sys.stderr)
+    
+    res = _request("POST", endpoint, json=user_data)
+    
+    print(f"[POST_USER] Response status: {res.status_code}", file=sys.stderr)
+    
+    try:
+        data = res.json()
+        print(f"[POST_USER] Response data: {data}", file=sys.stderr)
+    except ValueError:
+        data = {}
+        print(f"[POST_USER] Failed to parse JSON response", file=sys.stderr)
+    
+    return res.status_code, data
+
+
+def put_user_to_central(client_id, user_id, user_data):
+    """
+    Update a company user in the central API.
+    """
+    endpoint = f"/api/user-master/{user_id}/"
+    user_data["client_id"] = client_id
+    res = _request("PUT", endpoint, json=user_data)
+    try:
+        data = res.json()
+    except ValueError:
+        data = {}
+    return res.status_code, data
+
+
+def patch_user_to_central(user_id, user_data):
+    """
+    Partially update a company user in the central API.
+    Useful for updating just specific fields.
+    """
+    endpoint = f"/api/user-master/{user_id}/"
+    res = _request("PATCH", endpoint, json=user_data)
+    try:
+        data = res.json()
+    except ValueError:
+        data = {}
+    return res.status_code, data
+
+
+def delete_user_from_central(user_id):
+    """
+    Delete a company user from the central API.
+    Returns status_code (should be 204)
+    """
+    endpoint = f"/api/user-master/{user_id}/"
     res = _request("DELETE", endpoint)
     return res.status_code

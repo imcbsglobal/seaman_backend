@@ -13,6 +13,7 @@ from .models import (
     Port,
     Tax,
     Unit,
+    User,
     Vessel,
 )
 
@@ -140,3 +141,13 @@ class CustomerSerializer(CodedSerializer):
     class Meta:
         model = Customer
         fields = ["id", "code", "name", "fy_code", "phone", "address", "country"]
+
+
+class UserSerializer(CodedSerializer):
+    # Password is write-only and optional for updates
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    
+    class Meta:
+        model = User
+        fields = ["id", "code", "name", "username", "email", "password", "phone", "role", "department", "is_active", "fy_code", "client_id", "central_id", "synced_to_central"]
+        read_only_fields = ["central_id", "synced_to_central", "client_id", "fy_code"]

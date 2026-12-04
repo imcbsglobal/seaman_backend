@@ -1,8 +1,11 @@
-from rest_framework import viewsets
+from rest_framework import viewsets, status
+from rest_framework.response import Response
+from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 
 from apps.accounts.models import Company
 from apps.accounts.permissions import IsClientUser
+from apps.accounts.services import ExternalServiceError
 
 from .models import (
     Airport,
@@ -17,6 +20,7 @@ from .models import (
     Port,
     Tax,
     Unit,
+    User,
     Vessel,
 )
 from .serializers import (
@@ -32,7 +36,16 @@ from .serializers import (
     PortSerializer,
     TaxSerializer,
     UnitSerializer,
+    UserSerializer,
     VesselSerializer,
+)
+from .sync_to_central import (
+    sync_user_to_central,
+    delete_user_from_central_db,
+    sync_currency_to_central,
+    delete_currency_from_central_db,
+    sync_tax_to_central,
+    delete_tax_from_central_db,
 )
 
 
@@ -49,7 +62,9 @@ class ClientScopedViewSet(viewsets.ModelViewSet):
     pagination_class = StandardPagination
 
     def get_queryset(self):
-        return self.queryset.model.objects.filter(client_id=self.request.user.client_id).only('id', 'code', 'name', 'fy_code')
+        qs = self.queryset.model.objects.filter(client_id=self.request.user.client_id)
+        # Don't use .only() restriction - let the serializer determine which fields to include
+        return qs
 
     def perform_create(self, serializer):
         client_id = self.request.user.client_id
@@ -62,11 +77,109 @@ class ClientScopedViewSet(viewsets.ModelViewSet):
 class CurrencyViewSet(ClientScopedViewSet):
     queryset = Currency.objects.all()
     serializer_class = CurrencySerializer
+    
+    def perform_create(self, serializer):
+        client_id = self.request.user.client_id
+        company = Company.objects.filter(client_id=client_id).first()
+        fy_code = company.fy_code if company else ""
+        
+        # Save locally first
+        currency = serializer.save(client_id=client_id, fy_code=fy_code)
+        
+        # Sync to central
+        try:
+            success, message, central_id = sync_currency_to_central(currency)
+            if success:
+                print(f"✓ Currency synced to central: {currency.code} (central_id: {central_id})")
+            else:
+                print(f"⚠ Warning: Failed to sync currency to central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+    
+    def perform_update(self, serializer):
+        currency = serializer.save()
+        
+        # Sync updated currency to central
+        try:
+            success, message, central_id = sync_currency_to_central(currency)
+            if success:
+                print(f"✓ Currency updated in central: {currency.code}")
+            else:
+                print(f"⚠ Warning: Failed to sync currency to central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+    
+    def perform_destroy(self, instance):
+        # Remove from central before deleting locally
+        try:
+            if instance.central_id:
+                success, message = delete_currency_from_central_db(instance)
+                if success:
+                    print(f"✓ Currency removed from central: {instance.code}")
+                else:
+                    print(f"⚠ Warning: Failed to remove currency from central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+        
+        # Delete locally
+        instance.delete()
 
 
 class TaxViewSet(ClientScopedViewSet):
     queryset = Tax.objects.all()
     serializer_class = TaxSerializer
+    
+    def perform_create(self, serializer):
+        client_id = self.request.user.client_id
+        company = Company.objects.filter(client_id=client_id).first()
+        fy_code = company.fy_code if company else ""
+        
+        # Save locally first
+        tax = serializer.save(client_id=client_id, fy_code=fy_code)
+        
+        # Determine tax type (india or other) - defaulting to india for now
+        tax_type = "india"
+        
+        # Sync to central
+        try:
+            success, message, central_id = sync_tax_to_central(tax, tax_type=tax_type)
+            if success:
+                print(f"✓ Tax synced to central: {tax.code} (central_id: {central_id})")
+            else:
+                print(f"⚠ Warning: Failed to sync tax to central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+    
+    def perform_update(self, serializer):
+        tax = serializer.save()
+        tax_type = "india"  # Defaulting to india
+        
+        # Sync updated tax to central
+        try:
+            success, message, central_id = sync_tax_to_central(tax, tax_type=tax_type)
+            if success:
+                print(f"✓ Tax updated in central: {tax.code}")
+            else:
+                print(f"⚠ Warning: Failed to sync tax to central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+    
+    def perform_destroy(self, instance):
+        tax_type = "india"  # Defaulting to india
+        
+        # Remove from central before deleting locally
+        try:
+            if instance.central_id:
+                success, message = delete_tax_from_central_db(instance, tax_type=tax_type)
+                if success:
+                    print(f"✓ Tax removed from central: {instance.code}")
+                else:
+                    print(f"⚠ Warning: Failed to remove tax from central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+        
+        # Delete locally
+        instance.delete()
 
 
 class BillingItemViewSet(ClientScopedViewSet):
@@ -122,3 +235,98 @@ class LineViewSet(ClientScopedViewSet):
 class CustomerViewSet(ClientScopedViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
+
+
+class UserViewSet(ClientScopedViewSet):
+    queryset = User.objects.all()
+    serializer_class = UserSerializer
+    
+    def perform_create(self, serializer):
+        client_id = self.request.user.client_id
+        company = Company.objects.filter(client_id=client_id).first()
+        fy_code = company.fy_code if company else ""
+        
+        # Save the user locally first
+        user = serializer.save(client_id=client_id, fy_code=fy_code)
+        
+        # Sync to central database
+        try:
+            # Get password from request if provided
+            password = self.request.data.get("password")
+            success, message, central_id = sync_user_to_central(user, password)
+            
+            if success:
+                print(f"✓ User synced to central: {user.username} (central_id: {central_id})")
+            else:
+                # Log the sync failure but don't block the creation
+                print(f"⚠ Warning: Failed to sync user to central: {message}")
+        except Exception as e:
+            # Log the error but don't block the creation
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+    
+    def perform_update(self, serializer):
+        user = serializer.save()
+        
+        # Sync updated user to central
+        try:
+            success, message, central_id = sync_user_to_central(user)
+            
+            if success:
+                print(f"✓ User updated in central: {user.username}")
+            else:
+                print(f"⚠ Warning: Failed to sync user to central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+    
+    def perform_destroy(self, instance):
+        # Remove from central before deleting locally
+        try:
+            if instance.central_id:
+                success, message = delete_user_from_central_db(instance)
+                if success:
+                    print(f"✓ User removed from central: {instance.username}")
+                else:
+                    print(f"⚠ Warning: Failed to remove user from central: {message}")
+        except Exception as e:
+            print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
+        
+        # Delete locally
+        instance.delete()
+    
+    @action(detail=True, methods=['post'])
+    def sync_to_central(self, request, pk=None):
+        """
+        Manual action to sync a user to central database.
+        POST /masters/users/{id}/sync_to_central/
+        """
+        user = self.get_object()
+        
+        try:
+            password = request.data.get("password")
+            success, message, central_id = sync_user_to_central(user, password)
+            
+            if success:
+                return Response(
+                    {
+                        "success": True,
+                        "message": message,
+                        "central_id": central_id,
+                    },
+                    status=status.HTTP_200_OK
+                )
+            else:
+                return Response(
+                    {
+                        "success": False,
+                        "message": message,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        except ExternalServiceError as e:
+            return Response(
+                {
+                    "success": False,
+                    "message": str(e),
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )

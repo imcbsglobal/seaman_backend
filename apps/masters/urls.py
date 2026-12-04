@@ -13,6 +13,7 @@ from .views import (
     PortViewSet,
     TaxViewSet,
     UnitViewSet,
+    UserViewSet,
     VesselViewSet,
 )
 
@@ -30,5 +31,6 @@ router.register("cargo-sizes", CargoSizeViewSet, basename="cargo-size")
 router.register("cargo-types", CargoTypeViewSet, basename="cargo-type")
 router.register("lines", LineViewSet, basename="line")
 router.register("customers", CustomerViewSet, basename="customer")
+router.register("users", UserViewSet, basename="user")
 
 urlpatterns = router.urls

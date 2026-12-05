@@ -9,7 +9,23 @@ TIMEOUT = 15
 def _request(method, path, **kwargs):
     import sys
     url = f"{settings.CENTRAL_BASE_URL.rstrip('/')}{path}"
-    print(f"[_REQUEST] {method} {url}", file=sys.stderr)
+    
+    # Safe logging - hide sensitive data in request body
+    body_preview = "***REDACTED***"
+    if method == "POST" and path in ["/api/user-login/", "/api/user-master/"]:
+        body_preview = "***REDACTED - SENSITIVE ENDPOINT***"
+    elif "json" in kwargs:
+        try:
+            body = kwargs["json"]
+            if isinstance(body, dict) and "password" in body:
+                body_preview = {k: ("***" if k == "password" else v) for k, v in body.items()}
+            else:
+                body_preview = body
+        except:
+            body_preview = "***ERROR LOGGING BODY***"
+    
+    print(f"[_REQUEST] {method} {url} body={body_preview}", file=sys.stderr)
+    
     try:
         res = requests.request(method, url, timeout=TIMEOUT, **kwargs)
         print(f"[_REQUEST] Response status: {res.status_code}", file=sys.stderr)

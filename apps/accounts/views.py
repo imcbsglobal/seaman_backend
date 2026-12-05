@@ -3,6 +3,7 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import AnonRateThrottle
 
 from .central import central_login, fetch_company, fetch_user, patch_company, patch_user
 from .crypto import decrypt, encrypt
@@ -18,9 +19,15 @@ from .serializers import (
 )
 from .services import ExternalServiceError, fetch_client, verify_license, verify_superadmin
 from .sync import sync_from_central
-from .tokens import make_token
+from .tokens import make_token_pair, read_token, verify_token_type
 
 BAD_LOGIN = {"detail": "Invalid credentials."}
+
+
+class LoginRateThrottle(AnonRateThrottle):
+    """Limit login attempts to 5 per minute per IP address"""
+    scope = "login"
+    rate = "5/min"
 
 
 def company_payload(c):
@@ -51,6 +58,7 @@ def company_payload(c):
 class UserLoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request):
         s = UserLoginSerializer(data=request.data)
@@ -72,19 +80,33 @@ class UserLoginView(APIView):
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
 
         role = "admin" if user.user_role == "ADMIN" else "user"
-        token, jti = make_token(role=role, username=user.username, client_id=client_id)
         
-        # Store token in database to track its validity
+        # Create token pair (access + refresh)
+        access_token, refresh_token, access_jti, refresh_jti = make_token_pair(
+            role=role, username=user.username, client_id=client_id
+        )
+        
+        # Store both tokens in database
         LoginToken.objects.create(
-            token_jti=jti,
+            token_jti=access_jti,
+            token_type="access",
             client_id=client_id,
             username=user.username,
             role=role
         )
+        LoginToken.objects.create(
+            token_jti=refresh_jti,
+            token_type="refresh",
+            client_id=client_id,
+            username=user.username,
+            role=role,
+            access_token_jti=access_jti
+        )
         
         return Response(
             {
-                "token": token,
+                "access_token": access_token,
+                "refresh_token": refresh_token,
                 "user": {
                     "username": user.username,
                     "clientId": client_id,
@@ -99,6 +121,7 @@ class UserLoginView(APIView):
 class SuperAdminLoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request):
         s = SuperAdminLoginSerializer(data=request.data)
@@ -113,17 +136,33 @@ class SuperAdminLoginView(APIView):
         if not ok:
             return Response(BAD_LOGIN, status=status.HTTP_401_UNAUTHORIZED)
 
-        token, jti = make_token(role="superadmin", username=username)
+        # Create token pair (access + refresh)
+        access_token, refresh_token, access_jti, refresh_jti = make_token_pair(
+            role="superadmin", username=username
+        )
         
-        # Store token in database to track its validity
+        # Store both tokens in database
         LoginToken.objects.create(
-            token_jti=jti,
+            token_jti=access_jti,
+            token_type="access",
             client_id="",
             username=username,
             role="superadmin"
         )
+        LoginToken.objects.create(
+            token_jti=refresh_jti,
+            token_type="refresh",
+            client_id="",
+            username=username,
+            role="superadmin",
+            access_token_jti=access_jti
+        )
         
-        return Response({"token": token, "user": {"username": username, "role": "superadmin"}})
+        return Response({
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "user": {"username": username, "role": "superadmin"}
+        })
 
 
 
@@ -133,6 +172,100 @@ class MeView(APIView):
     def get(self, request):
         u = request.user
         return Response({"username": u.username, "clientId": u.client_id, "role": u.role})
+
+
+class RefreshTokenView(APIView):
+    """
+    Refresh endpoint: exchanges a refresh token for a new access token.
+    
+    New refresh token is also issued (rotation).
+    Old refresh token is invalidated to prevent token reuse attacks.
+    
+    Request: { "refresh_token": "..." }
+    Response: { "access_token": "...", "refresh_token": "..." }
+    """
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [AnonRateThrottle]
+
+    def post(self, request):
+        refresh_token = request.data.get("refresh_token")
+        if not refresh_token:
+            return Response(
+                {"detail": "refresh_token is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            payload = read_token(refresh_token)
+        except Exception:
+            return Response(
+                {"detail": "Invalid or expired refresh token"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        # Verify it's a refresh token
+        if not verify_token_type(payload, "refresh"):
+            return Response(
+                {"detail": "Token is not a refresh token"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        # Verify refresh token exists and is valid in database
+        refresh_jti = payload.get("jti")
+        try:
+            refresh_token_record = LoginToken.objects.get(
+                token_jti=refresh_jti,
+                token_type="refresh",
+                is_valid=True
+            )
+        except LoginToken.DoesNotExist:
+            return Response(
+                {"detail": "Refresh token has been invalidated"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        # Create new token pair
+        new_access_token, new_refresh_token, new_access_jti, new_refresh_jti = make_token_pair(
+            role=payload["role"],
+            username=payload["username"],
+            client_id=payload.get("client_id")
+        )
+
+        # Invalidate old refresh token (rotation)
+        refresh_token_record.invalidate()
+
+        # Invalidate old access token
+        try:
+            old_access = LoginToken.objects.get(
+                token_jti=payload.get("access_token_jti"),
+                token_type="access"
+            )
+            old_access.invalidate()
+        except LoginToken.DoesNotExist:
+            pass
+
+        # Store new tokens
+        LoginToken.objects.create(
+            token_jti=new_access_jti,
+            token_type="access",
+            client_id=payload.get("client_id", ""),
+            username=payload["username"],
+            role=payload["role"]
+        )
+        LoginToken.objects.create(
+            token_jti=new_refresh_jti,
+            token_type="refresh",
+            client_id=payload.get("client_id", ""),
+            username=payload["username"],
+            role=payload["role"],
+            access_token_jti=new_access_jti
+        )
+
+        return Response({
+            "access_token": new_access_token,
+            "refresh_token": new_refresh_token
+        })
 
 
 def central_error(code, data, fallback):

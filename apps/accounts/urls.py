@@ -8,6 +8,7 @@ from .views import (
     CompanyView,
     LogoutView,
     MeView,
+    RefreshTokenView,
     SuperAdminLoginView,
     UserLoginView,
     ChangePasswordView,
@@ -15,6 +16,7 @@ from .views import (
 
 urlpatterns = [
     path("login/", UserLoginView.as_view()),
+    path("refresh/", RefreshTokenView.as_view()),
     path("logout/", LogoutView.as_view()),
     path("superadmin/login/", SuperAdminLoginView.as_view()),
     path("superadmin/client-lookup/", ClientLookupView.as_view()),
@@ -24,5 +26,4 @@ urlpatterns = [
     path("change-password/", ChangePasswordView.as_view()),
     path("company/", CompanyView.as_view()),
     path("me/", MeView.as_view()),
-    path("logout/", LogoutView.as_view()),
 ]

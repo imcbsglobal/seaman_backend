@@ -97,27 +97,53 @@ class ClientUser(models.Model):
 
 
 class LoginToken(models.Model):
-    token_jti = models.CharField(max_length=64, unique=True)
-    client_id = models.CharField(max_length=50, blank=True, default="")
-    username = models.CharField(max_length=150)
+    """
+    Access Token + Refresh Token rotation model for security.
+    
+    Strategy:
+    - Access Token: Short-lived (15 mins), used for API requests
+    - Refresh Token: Longer-lived (7 days), used only to get new access tokens
+    - On each refresh, both tokens are rotated (old refresh token invalidated)
+    """
+    
+    TOKEN_TYPE_CHOICES = [
+        ("access", "Access Token"),
+        ("refresh", "Refresh Token"),
+    ]
+    
+    # Token identification
+    token_jti = models.CharField(max_length=64, unique=True, db_index=True)
+    token_type = models.CharField(max_length=10, choices=TOKEN_TYPE_CHOICES, default="access")
+    
+    # User identification
+    client_id = models.CharField(max_length=50, blank=True, default="", db_index=True)
+    username = models.CharField(max_length=150, db_index=True)
     role = models.CharField(max_length=20)
-    is_valid = models.BooleanField(default=True)
+    
+    # Token validity
+    is_valid = models.BooleanField(default=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     invalidated_at = models.DateTimeField(null=True, blank=True)
+    
+    # For refresh token rotation
+    access_token_jti = models.CharField(max_length=64, blank=True, default="")  # Refresh token points to its access token
+    
+    class Meta:
+        indexes = [
+            models.Index(fields=['token_jti']),
+            models.Index(fields=['username', 'token_type']),
+            models.Index(fields=['is_valid', 'token_type']),
+        ]
 
     def invalidate(self):
+        """Mark token as invalidated (logout)."""
         self.is_valid = False
         self.invalidated_at = timezone.now()
         self.save(update_fields=["is_valid", "invalidated_at"])
 
-    def is_valid(self):
+    def is_valid_token(self):
         """Check if token is still valid (not logged out)."""
-        return self.invalidated_at is None
-
-    def invalidate(self):
-        """Mark token as invalidated (logout)."""
-        self.invalidated_at = timezone.now()
-        self.save()
+        return self.is_valid and self.invalidated_at is None
 
     def __str__(self):
-        return f"{self.username} ({self.role}) - {self.created_at}"
+        return f"{self.username} ({self.token_type}) - {self.created_at}"

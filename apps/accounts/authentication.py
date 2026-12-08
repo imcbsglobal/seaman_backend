@@ -14,6 +14,9 @@ class TokenUser:
         self.username = payload["username"]
         self.client_id = payload.get("client_id")
         self.jti = payload.get("jti")
+        # Required for throttling and other DRF utilities
+        self.pk = None
+        self.id = None
 
 
 class BearerTokenAuthentication(BaseAuthentication):

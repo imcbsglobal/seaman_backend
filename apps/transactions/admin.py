@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Quotation
+from .models import Quotation, QuotationLineItem
 
 
 @admin.register(Quotation)
@@ -9,55 +9,33 @@ class QuotationAdmin(admin.ModelAdmin):
         'date',
         'customer',
         'line',
-        'port',
-        'total',
-        'selling_rate_to_customer',
+        'rate_type',
         'is_active',
         'created_at'
     ]
-    list_filter = ['date', 'is_active', 'client_id', 'customer', 'line', 'port']
-    search_fields = ['customer__name', 'contract_destination', 'ds_cargo_description']
+    list_filter = ['date', 'is_active', 'client_id', 'customer', 'line', 'rate_type', 'danger_goods']
+    search_fields = ['customer__name', 'quotation_no']
     
     fieldsets = (
         ('Multi-Tenancy', {
             'fields': ('client_id', 'fy_code')
         }),
         ('Basic Information', {
-            'fields': ('date', 'validity_date')
+            'fields': ('date', 'validity_date', 'quotation_no')
         }),
         ('References', {
-            'fields': ('line', 'customer', 'port', 'currency')
+            'fields': ('line', 'customer')
         }),
-        ('Cargo Details', {
+        ('Routing & Rate Type', {
             'fields': (
-                'contract_destination',
-                'ds_cargo_description',
-                'cargo_type',
-                'cargo_size'
+                'rate_type',
+                'destination_from',
+                'destination_to',
+                'danger_goods'
             )
         }),
-        ('Rates', {
-            'fields': ('frequency', 'eff', 'wks', 'others')
-        }),
-        ('Charges', {
-            'fields': (
-                'pss',
-                'bcs',
-                'value_in_aed',
-                'sealing_charge',
-                'tpt',
-                'vat_certificate_number',
-                'sohar_charges',
-                'warehouse_charges',
-                'aodb_port'
-            )
-        }),
-        ('Financial Summary', {
-            'fields': (
-                'margin',
-                'total',
-                'selling_rate_to_customer'
-            )
+        ('Tax Settings', {
+            'fields': ('include_tax',)
         }),
         ('Metadata', {
             'fields': (
@@ -71,3 +49,21 @@ class QuotationAdmin(admin.ModelAdmin):
     )
     
     readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(QuotationLineItem)
+class QuotationLineItemAdmin(admin.ModelAdmin):
+    list_display = [
+        'id',
+        'quotation',
+        'billing_item',
+        'quantity',
+        'rate',
+        'vat_percentage',
+        'total'
+    ]
+    list_filter = ['quotation__date', 'billing_item']
+    search_fields = ['quotation__quotation_no', 'billing_item__name']
+    
+    readonly_fields = ('created_at', 'updated_at', 'vat_amount', 'total')
+

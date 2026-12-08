@@ -136,6 +136,7 @@ class NamedMaster(MasterBase):
 
 class BillingItem(NamedMaster):
     print_description = models.CharField(max_length=255, blank=True)
+    tax = models.ForeignKey(Tax, on_delete=models.SET_NULL, null=True, blank=True, help_text="Tax applicable to this billing item")
 
 
 class Vessel(NamedMaster):  # name = vessel name

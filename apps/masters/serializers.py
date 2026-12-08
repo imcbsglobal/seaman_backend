@@ -78,9 +78,18 @@ class CodedSerializer(ClientUniqueMixin, serializers.ModelSerializer):
 
 
 class BillingItemSerializer(CodedSerializer):
+    tax_id = serializers.PrimaryKeyRelatedField(
+        queryset=Tax.objects.all(),
+        source='tax',
+        required=False,
+        allow_null=True,
+        help_text="Tax master ID to apply to this billing item"
+    )
+    tax_name = serializers.CharField(source='tax.name', read_only=True)
+    
     class Meta:
         model = BillingItem
-        fields = ["id", "code", "name", "fy_code", "print_description"]
+        fields = ["id", "code", "name", "fy_code", "print_description", "tax_id", "tax_name"]
 
 
 class VesselSerializer(CodedSerializer):

@@ -73,6 +73,20 @@ class ClientScopedViewSet(viewsets.ModelViewSet):
         fy_code = company.fy_code if company else ""
         serializer.save(client_id=client_id, fy_code=fy_code)
 
+    @action(detail=False, methods=['post'])
+    def truncate_all(self, request):
+        """
+        Truncate all records for the current client.
+        POST /masters/<model>/truncate_all/
+        """
+        client_id = request.user.client_id
+        queryset = self.queryset.model.objects.filter(client_id=client_id)
+        count, _ = queryset.delete()
+        return Response({
+            'detail': f'Successfully deleted {count} records',
+            'count': count
+        }, status=status.HTTP_200_OK)
+
 
 class CurrencyViewSet(ClientScopedViewSet):
     queryset = Currency.objects.all()

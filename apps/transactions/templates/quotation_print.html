@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quotation - QT-{{ quotation.id }}</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',Arial,sans-serif;background:#e9edf2;color:#1b2a41;font-size:11px;line-height:1.5}
+.page{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:12mm;box-shadow:0 2px 12px rgba(0,0,0,.15);position:relative;overflow:hidden}
+.print-button{text-align:center;margin:16px 0}
+.print-button button{background:#14284b;color:#fff;border:0;padding:10px 22px;border-radius:5px;font-size:14px;cursor:pointer}
+
+/* header with logo */
+.hdr{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:12px}
+.brand{display:flex;align-items:flex-start;gap:10px;flex:1}
+.brand img{height:60px;width:auto;max-width:120px;object-fit:contain;display:block;flex-shrink:0;border:1px solid #e5e9ef;padding:2px}
+.brand-text h1{font-size:20px;font-weight:800;letter-spacing:.5px;line-height:1.1;margin:0}
+.brand-text .sub{font-size:10px;color:#64748b;letter-spacing:1px;margin-top:1px}
+.brand-text .addr{font-size:9.5px;color:#64748b;margin-top:2px;line-height:1.3}
+.meta{background:#eaf2fa;padding:8px 12px;border-radius:4px;display:grid;grid-template-columns:auto auto;gap:3px 12px;font-size:10px;white-space:nowrap;flex-shrink:0;align-self:center}
+.muted{color:#64748b}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.card{border:1px solid #d5e1ee;border-radius:4px;background:#f4f8fc}
+.card h4{padding:6px 10px;font-size:10px;letter-spacing:.5px;border-bottom:1px solid #d5e1ee;font-weight:700}
+.kv{display:grid;grid-template-columns:80px 1fr;gap:3px 6px;padding:8px 10px;font-size:10px}
+.kv span:nth-child(odd){color:#64748b;font-weight:600}
+.kv span:nth-child(even){font-weight:500}
+
+table{width:100%;border-collapse:collapse;font-size:10px;margin:10px 0}
+thead th{background:#14284b;color:#fff;padding:6px 8px;text-transform:uppercase;font-size:9px;text-align:left;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+tbody td{padding:6px 8px;border-bottom:1px solid #e5e9ef}
+.r{text-align:right}.c{text-align:center}
+
+.tot{margin-left:auto;width:280px;margin-top:8px;border:1px solid #d5e1ee}
+.tot div{display:flex;justify-content:space-between;padding:6px 10px;font-size:10px}
+.tot .g{background:#dbe8f5;font-weight:800;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.words{margin-top:10px;padding:6px 10px;background:#f4f8fc;border-left:3px solid #14284b;font-size:10px;font-weight:500}
+
+/* footer: terms + signatures pinned to bottom */
+.foot{position:absolute;left:12mm;right:12mm;bottom:12mm}
+.terms{border:1px solid #d5e1ee;border-radius:4px;background:#f4f8fc;margin-bottom:28px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.terms h4{padding:6px 10px;font-size:10px;letter-spacing:.5px;border-bottom:1px solid #d5e1ee;font-weight:700}
+.terms-body{padding:8px 10px;font-size:9px;color:#334155;line-height:1.55}
+.terms-body ol{padding-left:14px;margin:0}
+.terms-body li{margin-bottom:2px}
+.sigs{display:flex;justify-content:space-between;align-items:flex-end;font-size:10px}
+.sig{border-top:1px solid #333;padding-top:3px;width:150px;text-align:center}
+.bank{font-size:9px;color:#475569;line-height:1.5}
+
+@media print{
+  body{background:#fff}
+  .print-button{display:none}
+  .page{margin:0;box-shadow:none;width:auto;padding:10mm}
+  .foot{left:10mm;right:10mm;bottom:10mm}
+  @page{size:A4;margin:0}
+}
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- Header: logo + company + quotation meta -->
+  <div class="hdr">
+    <div class="brand">
+      {% if logo_url %}
+        <img src="{{ logo_url }}" alt="{{ company.company }}" style="height:60px;width:auto;max-width:120px;border:1px solid #ddd;">
+      {% endif %}
+      <div class="brand-text">
+        <h1>{{ company.company }}</h1>
+        <div class="sub">SEA EXPORT QUOTATION</div>
+        <div class="addr">
+          {{ company.address_line_1 }}{% if company.address_line_2 %}, {{ company.address_line_2 }}{% endif %}
+          {% if company.city %}<br>{{ company.city }}{% if company.state %}, {{ company.state }}{% endif %} {{ company.country }}{% endif %}
+          {% if company.phone_number %}<br>Phone: {{ company.phone_number }}{% endif %}
+          {% if company.email %} | {{ company.email }}{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="muted">QUOTATION NO.</span><b>: QT-{{ quotation.id }}</b>
+      <span class="muted">DATE</span><b>: {{ quotation.date|date:"d-m-Y" }}</b>
+      {% if quotation.validity_date %}<span class="muted">VALID TILL</span><b>: {{ quotation.validity_date|date:"d-m-Y" }}</b>{% endif %}
+    </div>
+  </div>
+
+  <p class="muted" style="margin-top:14px">Thank you for your enquiry. We are pleased to quote as follows.</p>
+
+  <!-- Customer + shipment -->
+  <div class="cards">
+    <div class="card">
+      <h4>CUSTOMER INFORMATION</h4>
+      <div class="kv">
+        <span>Name</span><b>: {{ quotation.customer.name }}</b>
+        <span>Phone</span><span>: {{ quotation.customer.phone|default:"-" }}</span>
+        <span>Address</span><span>: {{ quotation.customer.address|default:"-" }}</span>
+        <span>Country</span><span>: {{ quotation.customer.country|default:"-" }}</span>
+      </div>
+    </div>
+    <div class="card">
+      <h4>SHIPMENT DETAILS</h4>
+      <div class="kv">
+        <span>From port</span><b>: {{ quotation.destination_from.name|default:"-" }}</b>
+        <span>To port</span><b>: {{ quotation.destination_to.name|default:"-" }}</b>
+        <span>Line</span><span>: {{ quotation.line.name|default:"-" }}</span>
+        <span>Rate type</span><span>: {{ quotation.rate_type|default:"-" }}</span>
+        <span>Dangerous</span><span>: {% if quotation.dangerous_goods %}Yes{% else %}No{% endif %}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Items -->
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Cargo size</th><th>Particulars</th>
+        <th class="r">Qty</th><th class="r">Rate</th><th class="r">Gross</th>
+        <th class="r">VAT %</th><th class="r">VAT amt</th><th class="r">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in line_items %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ item.cargo_size.name|default:"-" }}</td>
+        <td>{{ item.billing_item.name }}</td>
+        <td class="r">{{ item.quantity }}</td>
+        <td class="r">{{ item.rate|floatformat:2 }}</td>
+        <td class="r">{{ item.gross_value|floatformat:2 }}</td>
+        <td class="r">{{ item.vat_percent|floatformat:0 }}</td>
+        <td class="r">{{ item.vat_amount|floatformat:2 }}</td>
+        <td class="r"><b>{{ item.total|floatformat:2 }}</b></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="9" class="c">No line items</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="tot">
+    <div><span>Gross value</span><span>₹ {{ subtotal|floatformat:2 }}</span></div>
+    {% if discount %}<div><span>Discount</span><span>₹ {{ discount|floatformat:2 }}</span></div>{% endif %}
+    <div><span>VAT</span><span>₹ {{ total_vat|floatformat:2 }}</span></div>
+    <div class="g"><span>Total Amount</span><span>₹ {{ grand_total|floatformat:2 }}</span></div>
+  </div>
+
+  <div class="words"><strong>Amount in words:</strong> Indian Rupees {{ grand_total|floatformat:0 }} Only</div>
+
+  <!-- Footer: Terms & Conditions + signatures -->
+  <div class="foot">
+
+    <div class="terms">
+      <h4>TERMS &amp; CONDITIONS</h4>
+      <div class="terms-body">
+        {% if quotation.terms_and_conditions %}
+          {{ quotation.terms_and_conditions|linebreaksbr }}
+        {% else %}
+          <ol>
+            <li>This quotation is valid only until the date mentioned above{% if quotation.validity_date %} ({{ quotation.validity_date|date:"d-m-Y" }}){% endif %}.</li>
+            <li>Rates are subject to change based on shipping line tariffs, space and equipment availability at the time of booking.</li>
+            <li>Payment must be made as per the agreed credit terms. Delayed payments may attract additional charges.</li>
+            <li>Any additional charges such as demurrage, detention, storage, or inspection will be borne by the customer.</li>
+            <li>Dangerous or restricted goods must be declared in advance; non-declaration may lead to cargo rejection and penalties.</li>
+            <li>The company is not liable for delays or losses caused by weather, port congestion, strikes, or other events beyond its control.</li>
+            <li>All disputes are subject to the jurisdiction of the courts at the company's registered location.</li>
+          </ol>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="sigs">
+      <div class="sig">Customer Signature</div>
+      <div class="sig">Authorized Signature</div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

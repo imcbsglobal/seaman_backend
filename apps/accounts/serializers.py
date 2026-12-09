@@ -31,6 +31,22 @@ class CompanyUpdateSerializer(serializers.Serializer):
     city = serializers.CharField(max_length=100, required=False)
     district = serializers.CharField(max_length=100, required=False)
     state = serializers.CharField(max_length=100, required=False)
+    logo = serializers.FileField(required=False)
+
+    def validate_logo(self, value):
+        """Validate logo file - check size and type"""
+        if value:
+            # Check file size (max 5MB)
+            if value.size > 5 * 1024 * 1024:
+                raise serializers.ValidationError("Logo file size must not exceed 5MB.")
+            
+            # Check file type
+            allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml']
+            if value.content_type not in allowed_types:
+                raise serializers.ValidationError(
+                    "Only image files (JPEG, PNG, GIF, WebP, SVG) are allowed."
+                )
+        return value
 
 
 class ChangePasswordSerializer(serializers.Serializer):

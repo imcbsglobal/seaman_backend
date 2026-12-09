@@ -68,13 +68,39 @@ class UserLoginView(APIView):
         password = s.validated_data["password"]
 
         try:
-            if not verify_license(client_id):
+            # Parallelize: verify license and central login simultaneously
+            from concurrent.futures import ThreadPoolExecutor
+            import sys
+            
+            def check_license():
+                try:
+                    return verify_license(client_id)
+                except Exception as e:
+                    print(f"[LOGIN_LICENSE_ERROR] {str(e)}", file=sys.stderr)
+                    return False
+            
+            def do_central_login():
+                try:
+                    ok, msg = central_login(client_id, username, password)
+                    return (ok, msg)
+                except Exception as e:
+                    print(f"[LOGIN_CENTRAL_ERROR] {str(e)}", file=sys.stderr)
+                    raise
+            
+            # Execute license check and login in parallel
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                license_future = executor.submit(check_license)
+                login_future = executor.submit(do_central_login)
+                
+                is_licensed = license_future.result(timeout=20)
+                login_ok, login_msg = login_future.result(timeout=20)
+            
+            if not is_licensed:
                 return Response({"detail": "This Client ID is not licensed."}, status=status.HTTP_403_FORBIDDEN)
+            if not login_ok:
+                return Response({"detail": login_msg}, status=status.HTTP_401_UNAUTHORIZED)
 
-            ok, message = central_login(client_id, username, password)
-            if not ok:
-                return Response({"detail": message}, status=status.HTTP_401_UNAUTHORIZED)
-
+            # Sync from central (fetches company, user, financial years)
             client, user = sync_from_central(client_id, username)
         except ExternalServiceError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
@@ -86,22 +112,24 @@ class UserLoginView(APIView):
             role=role, username=user.username, client_id=client_id
         )
         
-        # Store both tokens in database
-        LoginToken.objects.create(
-            token_jti=access_jti,
-            token_type="access",
-            client_id=client_id,
-            username=user.username,
-            role=role
-        )
-        LoginToken.objects.create(
-            token_jti=refresh_jti,
-            token_type="refresh",
-            client_id=client_id,
-            username=user.username,
-            role=role,
-            access_token_jti=access_jti
-        )
+        # Store both tokens in database using bulk_create for speed
+        LoginToken.objects.bulk_create([
+            LoginToken(
+                token_jti=access_jti,
+                token_type="access",
+                client_id=client_id,
+                username=user.username,
+                role=role
+            ),
+            LoginToken(
+                token_jti=refresh_jti,
+                token_type="refresh",
+                client_id=client_id,
+                username=user.username,
+                role=role,
+                access_token_jti=access_jti
+            )
+        ])
         
         return Response(
             {
@@ -295,12 +323,72 @@ class CompanyView(APIView):
                 return Response(
                     {"detail": "Company not found on the central server."}, status=status.HTTP_404_NOT_FOUND
                 )
-            code, data = patch_company(company["id"], s.validated_data)
-            if code != 200:
-                return central_error(code, data, "The central server rejected the update.")
-            client, _ = sync_from_central(client_id, request.user.username)
+            
+            # Prepare data for central server (exclude logo)
+            central_data = {k: v for k, v in s.validated_data.items() if k != 'logo' and v is not None}
+            
+            # Only sync with central if there's data to send
+            if central_data:
+                code, data = patch_company(company["id"], central_data)
+                if code != 200:
+                    return central_error(code, data, "The central server rejected the update.")
+                client, _ = sync_from_central(client_id, request.user.username)
+            else:
+                # Even if no central data, still refresh the local copy
+                client, _ = sync_from_central(client_id, request.user.username)
+            
+            # Handle logo upload locally
+            if 'logo' in s.validated_data and s.validated_data['logo']:
+                try:
+                    logo_file = s.validated_data['logo']
+                    from django.conf import settings
+                    from pathlib import Path
+                    import os
+                    
+                    # Create logos directory if it doesn't exist
+                    logos_dir = Path(settings.MEDIA_ROOT) / "logos"
+                    logos_dir.mkdir(parents=True, exist_ok=True)
+                    
+                    # Generate filename with original extension
+                    file_ext = os.path.splitext(logo_file.name)[1]
+                    filename = f"logos/{client_id}_logo{file_ext}"
+                    
+                    # Save the file directly to media root
+                    file_path = Path(settings.MEDIA_ROOT) / filename
+                    
+                    # Remove old logo if it exists
+                    if file_path.exists():
+                        file_path.unlink()
+                    
+                    # Write new logo file
+                    with open(file_path, 'wb') as f:
+                        for chunk in logo_file.chunks():
+                            f.write(chunk)
+                    
+                    # Store relative URL in database (will work across domains)
+                    logo_url = f"{settings.MEDIA_URL}{filename}"
+                    
+                    # Update the company object locally
+                    client.logo_url = logo_url
+                    client.save(update_fields=['logo_url'])
+                    
+                    import sys
+                    print(f"[LOGO_UPLOADED] client_id={client_id}, logo_url={logo_url}, file_path={file_path}", file=sys.stderr)
+                    
+                except Exception as file_exc:
+                    import sys
+                    import traceback
+                    print(f"[LOGO_UPLOAD_ERROR] {str(file_exc)}", file=sys.stderr)
+                    traceback.print_exc(file=sys.stderr)
+                    # Don't fail the whole request if logo upload fails
+                    # but continue with the rest of the update
+                
         except ExternalServiceError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except Exception as exc:
+            import sys
+            print(f"[COMPANY_UPDATE_ERROR] {str(exc)}", file=sys.stderr)
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(company_payload(client))
 
@@ -472,3 +560,108 @@ class ClientUserPasswordView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         return Response({"password": password})
+
+
+class ClientUserTruncateView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request):
+        """Truncate all client users."""
+        ClientUser.objects.all().delete()
+        return Response({"detail": "All users deleted successfully"}, status=status.HTTP_200_OK)
+
+
+
+class ClearDeveloperDataView(APIView):
+    """
+    Clear selected masters and transactions data for the current client.
+    This is a developer utility for clearing test data.
+    
+    POST /api/auth/developer/clear-data/
+    Request body: {"tables": ["quotation", "customer", ...]} or empty to clear all
+    """
+    permission_classes = [IsClientAdmin]
+
+    def post(self, request):
+        """Truncate selected or all masters and transactions tables for current client"""
+        client_id = request.user.client_id
+        
+        # Get selected tables from request, or use all if not provided
+        selected_tables = request.data.get('tables', []) if request.data else []
+        
+        try:
+            from apps.masters.models import (
+                Airport, BillingItem, CargoSize, CargoType, Currency,
+                Customer, Flight, Line, Location, Port, Tax, Unit, User, Vessel
+            )
+            from apps.transactions.models import Quotation
+            
+            # Mapping of table names to models
+            # Note: QuotationLineItem is NOT included here - it cascades with Quotation deletion
+            table_models = {
+                'quotations': Quotation,
+                'airports': Airport,
+                'billing_items': BillingItem,
+                'cargo_sizes': CargoSize,
+                'cargo_types': CargoType,
+                'currencies': Currency,
+                'customers': Customer,
+                'flights': Flight,
+                'lines': Line,
+                'locations': Location,
+                'ports': Port,
+                'taxes': Tax,
+                'units': Unit,
+                'users': User,
+                'vessels': Vessel,
+            }
+            
+            # If no specific tables selected, clear all
+            if not selected_tables:
+                selected_tables = list(table_models.keys())
+            
+            # Determine order of deletion (handle dependencies)
+            # Transactions must be deleted before masters
+            deletion_order = [
+                'quotations',  # This cascades and deletes QuotationLineItems automatically
+                'airports',
+                'billing_items',
+                'cargo_sizes',
+                'cargo_types',
+                'currencies',
+                'customers',
+                'flights',
+                'lines',
+                'locations',
+                'ports',
+                'taxes',
+                'units',
+                'users',
+                'vessels',
+            ]
+            
+            # Only delete tables that are selected
+            selected_order = [t for t in deletion_order if t in selected_tables]
+            
+            # Execute deletion and track results
+            summary = {}
+            total_deleted = 0
+            
+            for table_name in selected_order:
+                model = table_models[table_name]
+                deleted_count, _ = model.objects.filter(client_id=client_id).delete()
+                summary[table_name] = deleted_count
+                total_deleted += deleted_count
+            
+            return Response({
+                'detail': f'Successfully cleared {len(selected_order)} table(s)',
+                'summary': summary,
+                'total_deleted': total_deleted,
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return Response({
+                'detail': f'Error clearing data: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

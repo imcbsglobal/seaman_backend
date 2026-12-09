@@ -25,7 +25,6 @@ class Quotation(models.Model):
     # Basic Information
     date = models.DateField(default=timezone.now)
     validity_date = models.DateField(null=True, blank=True)
-    quotation_no = models.CharField(max_length=50, blank=True)  # Optional quotation number
     
     # Reference to Masters
     line = models.ForeignKey(Line, on_delete=models.PROTECT, null=True, blank=True)
@@ -43,7 +42,7 @@ class Quotation(models.Model):
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    created_by = models.CharField(max_length=100, blank=True)
+    created_by = models.CharField(max_length=100, blank=True, default="system")
     is_active = models.BooleanField(default=True)
     
     class Meta:
@@ -55,13 +54,13 @@ class Quotation(models.Model):
         ]
     
     def __str__(self):
-        return f"Quotation {self.quotation_no or self.id} - {self.customer} ({self.date})"
+        return f"Quotation {self.id} - {self.customer} ({self.date})"
 
 
 class QuotationLineItem(models.Model):
     """Line items (details) for Quotations"""
     
-    quotation = models.ForeignKey(Quotation, on_delete=models.CASCADE, related_name='details')
+    quotation = models.ForeignKey(Quotation, on_delete=models.CASCADE, related_name='details', null=True, blank=True)
     
     # Line item details
     billing_item = models.ForeignKey(BillingItem, on_delete=models.PROTECT, null=True, blank=True)

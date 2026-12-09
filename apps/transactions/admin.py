@@ -14,14 +14,14 @@ class QuotationAdmin(admin.ModelAdmin):
         'created_at'
     ]
     list_filter = ['date', 'is_active', 'client_id', 'customer', 'line', 'rate_type', 'danger_goods']
-    search_fields = ['customer__name', 'quotation_no']
+    search_fields = ['customer__name', 'id']
     
     fieldsets = (
         ('Multi-Tenancy', {
             'fields': ('client_id', 'fy_code')
         }),
         ('Basic Information', {
-            'fields': ('date', 'validity_date', 'quotation_no')
+            'fields': ('date', 'validity_date')
         }),
         ('References', {
             'fields': ('line', 'customer')
@@ -63,7 +63,6 @@ class QuotationLineItemAdmin(admin.ModelAdmin):
         'total'
     ]
     list_filter = ['quotation__date', 'billing_item']
-    search_fields = ['quotation__quotation_no', 'billing_item__name']
+    search_fields = ['quotation__id', 'billing_item__name']
     
     readonly_fields = ('created_at', 'updated_at', 'vat_amount', 'total')
-

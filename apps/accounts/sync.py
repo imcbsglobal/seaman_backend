@@ -11,16 +11,46 @@ COMPANY_FIELDS = [
 
 
 def sync_from_central(client_id, username):
-    """Pull company, user and financial-year records from central."""
-    company = fetch_company(client_id)
-    cuser = fetch_user(client_id, username)
-    years = fetch_financial_years(client_id)
+    """Pull company, user and financial-year records from central - parallelized for speed."""
+    from concurrent.futures import ThreadPoolExecutor
+    
+    # Parallelize the three fetch calls
+    def get_company():
+        try:
+            return fetch_company(client_id)
+        except Exception:
+            return None
+    
+    def get_user():
+        try:
+            return fetch_user(client_id, username)
+        except Exception:
+            return None
+    
+    def get_years():
+        try:
+            return fetch_financial_years(client_id)
+        except Exception:
+            return []
+    
+    # Execute all three fetches in parallel
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        company_future = executor.submit(get_company)
+        user_future = executor.submit(get_user)
+        years_future = executor.submit(get_years)
+        
+        company = company_future.result(timeout=20)
+        cuser = user_future.result(timeout=20)
+        years = years_future.result(timeout=20)
+    
     year = next((y for y in years if str(y.get("status", "")).upper() == "OPEN"), None)
 
     client_defaults = {"synced_at": timezone.now()}
     if company:
         client_defaults["company"] = company.get("company_name") or ""
-        client_defaults["logo_url"] = company.get("logo_url") or ""
+        # Only update logo_url if central provides one (preserve local logo if central returns empty)
+        if company.get("logo_url"):
+            client_defaults["logo_url"] = company.get("logo_url")
         for field in COMPANY_FIELDS:
             client_defaults[field] = company.get(field) or ""
     if year:

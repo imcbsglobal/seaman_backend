@@ -3,7 +3,7 @@ from django.conf import settings
 
 from .services import ExternalServiceError
 
-TIMEOUT = 15
+TIMEOUT = 10  # Reduced from 15 for faster failure
 
 
 def _request(method, path, **kwargs):

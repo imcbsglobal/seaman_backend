@@ -1,34 +1,57 @@
 from rest_framework import serializers
-from apps.masters.models import Customer, Line, BillingItem, CargoSize
+from apps.masters.models import Customer, Line, BillingItem, CargoSize, Port
 from .models import Quotation, QuotationLineItem
 
 
 class QuotationLineItemSerializer(serializers.ModelSerializer):
-    # Explicitly make these writable
-    billing_item_id = serializers.PrimaryKeyRelatedField(
+    # Writable FK fields
+    billing_item = serializers.PrimaryKeyRelatedField(
         queryset=BillingItem.objects.all(),
         required=False,
         allow_null=True
     )
-    cargo_size_id = serializers.PrimaryKeyRelatedField(
+    cargo_size = serializers.PrimaryKeyRelatedField(
         queryset=CargoSize.objects.all(),
         required=False,
         allow_null=True
     )
     
+    # Include nested objects for display (read-only)
+    billing_item_detail = serializers.SerializerMethodField(read_only=True)
+    cargo_size_detail = serializers.SerializerMethodField(read_only=True)
+    
+    def get_billing_item_detail(self, obj):
+        if obj.billing_item:
+            return {'id': obj.billing_item.id, 'name': obj.billing_item.name, 'code': obj.billing_item.code}
+        return None
+    
+    def get_cargo_size_detail(self, obj):
+        if obj.cargo_size:
+            return {'id': obj.cargo_size.id, 'name': obj.cargo_size.name, 'code': obj.cargo_size.code}
+        return None
+    
     class Meta:
         model = QuotationLineItem
         fields = [
             'id',
-            'billing_item_id',
-            'cargo_size_id',
+            'billing_item',
+            'billing_item_detail',
+            'cargo_size',
+            'cargo_size_detail',
             'quantity',
             'rate',
             'vat_percentage',
             'vat_amount',
             'total',
         ]
-        read_only_fields = ['id', 'vat_amount', 'total']
+        read_only_fields = ['id', 'billing_item_detail', 'cargo_size_detail']
+
+    def to_representation(self, instance):
+        """Include quotation ID in response"""
+        ret = super().to_representation(instance)
+        if instance.quotation_id:
+            ret['quotation_id'] = instance.quotation_id
+        return ret
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -38,24 +61,51 @@ class CustomerSerializer(serializers.ModelSerializer):
         fields = ['id', 'code', 'name', 'phone', 'address', 'country']
 
 
+class LineSerializer(serializers.ModelSerializer):
+    """Serializer for line details"""
+    class Meta:
+        model = Line
+        fields = ['id', 'code', 'name']
+
+
+class PortSerializer(serializers.ModelSerializer):
+    """Serializer for port details"""
+    class Meta:
+        model = Port
+        fields = ['id', 'code', 'name']
+
+
 class QuotationSerializer(serializers.ModelSerializer):
-    # Explicitly make these writable
-    line_id = serializers.PrimaryKeyRelatedField(
+    # Writable FK fields - use the actual model field names
+    line = serializers.PrimaryKeyRelatedField(
         queryset=Line.objects.all(),
         required=False,
         allow_null=True
     )
-    customer_id = serializers.PrimaryKeyRelatedField(
+    customer = serializers.PrimaryKeyRelatedField(
         queryset=Customer.objects.all(),
         required=False,
         allow_null=True
     )
+    destination_from = serializers.PrimaryKeyRelatedField(
+        queryset=Port.objects.all(),
+        required=False,
+        allow_null=True
+    )
+    destination_to = serializers.PrimaryKeyRelatedField(
+        queryset=Port.objects.all(),
+        required=False,
+        allow_null=True
+    )
     
-    # Nested line items - called 'details' for the frontend
+    # For nested line items
     details = QuotationLineItemSerializer(many=True, read_only=False, required=False)
     
-    # Include full customer object for display (read-only)
-    customer = CustomerSerializer(read_only=True)
+    # Display nested objects (read-only)
+    line_detail = LineSerializer(source='line', read_only=True)
+    customer_detail = CustomerSerializer(source='customer', read_only=True)
+    destination_from_detail = PortSerializer(source='destination_from', read_only=True)
+    destination_to_detail = PortSerializer(source='destination_to', read_only=True)
     
     class Meta:
         model = Quotation
@@ -63,13 +113,15 @@ class QuotationSerializer(serializers.ModelSerializer):
             'id',
             'date',
             'validity_date',
-            'quotation_no',
-            'line_id',
-            'customer_id',
+            'line',
+            'line_detail',
             'customer',
+            'customer_detail',
             'rate_type',
             'destination_from',
+            'destination_from_detail',
             'destination_to',
+            'destination_to_detail',
             'danger_goods',
             'include_tax',
             'details',
@@ -78,55 +130,23 @@ class QuotationSerializer(serializers.ModelSerializer):
             'created_by',
             'is_active',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'customer']
+        read_only_fields = ['id', 'created_at', 'updated_at', 'line_detail', 'customer_detail', 'destination_from_detail', 'destination_to_detail']
 
     def create(self, validated_data):
         """Create quotation with nested details"""
         details_data = validated_data.pop('details', [])
         
-        print(f"\n=== SERIALIZER CREATE ===")
-        print(f"Validated data keys: {validated_data.keys()}")
-        
-        # Extract IDs from related objects - the serializer gives us objects, but we need IDs
-        line_obj = validated_data.pop('line_id', None)
-        customer_obj = validated_data.pop('customer_id', None)
-        
-        # Convert objects to IDs
-        if line_obj:
-            validated_data['line_id'] = line_obj.id if hasattr(line_obj, 'id') else line_obj
-        else:
-            validated_data['line_id'] = None
-            
-        if customer_obj:
-            validated_data['customer_id'] = customer_obj.id if hasattr(customer_obj, 'id') else customer_obj
-        else:
-            validated_data['customer_id'] = None
-        
-        print(f"After ID extraction: line_id={validated_data.get('line_id')}, customer_id={validated_data.get('customer_id')}")
-        
-        # Create the quotation
+        # Django ORM handles FK objects correctly when field names match model
         quotation = Quotation.objects.create(**validated_data)
-        print(f"Created quotation {quotation.id}")
-        print(f"  - customer_id: {quotation.customer_id}")
-        print(f"  - line_id: {quotation.line_id}")
         
         # Create line items
         for detail in details_data:
-            billing_item_obj = detail.get('billing_item_id')
-            cargo_size_obj = detail.get('cargo_size_id')
-            
-            # Convert objects to IDs
-            billing_item_id = billing_item_obj.id if hasattr(billing_item_obj, 'id') else billing_item_obj
-            cargo_size_id = cargo_size_obj.id if hasattr(cargo_size_obj, 'id') else cargo_size_obj
-            
-            print(f"Creating line item:")
-            print(f"  - billing_item_id: {billing_item_id}")
-            print(f"  - cargo_size_id: {cargo_size_id}")
-            
+            # Note: detail dict contains either model instances or IDs
+            # We pass them with their natural field names (billing_item, cargo_size, not _id)
             QuotationLineItem.objects.create(
                 quotation=quotation,
-                billing_item_id=billing_item_id,
-                cargo_size_id=cargo_size_id,
+                billing_item_id=detail.get('billing_item_id') or (detail.get('billing_item').id if detail.get('billing_item') else None),
+                cargo_size_id=detail.get('cargo_size_id') or (detail.get('cargo_size').id if detail.get('cargo_size') else None),
                 quantity=detail.get('quantity', 1),
                 rate=detail.get('rate', 0),
                 vat_percentage=detail.get('vat_percentage', 0),
@@ -140,44 +160,19 @@ class QuotationSerializer(serializers.ModelSerializer):
         """Update quotation with nested details"""
         details_data = validated_data.pop('details', None)
         
-        print(f"\n=== SERIALIZER UPDATE ===")
-        print(f"Updating quotation {instance.id}")
-        
-        # Extract IDs from related objects
-        line_obj = validated_data.pop('line_id', None)
-        customer_obj = validated_data.pop('customer_id', None)
-        
-        # Convert objects to IDs and update
-        if line_obj is not None:
-            instance.line_id = line_obj.id if hasattr(line_obj, 'id') else line_obj
-        
-        if customer_obj is not None:
-            instance.customer_id = customer_obj.id if hasattr(customer_obj, 'id') else customer_obj
-        
-        # Update other fields
+        # Update FK fields using model field names
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
-        
-        print(f"Updated quotation {instance.id}")
-        print(f"  - customer_id: {instance.customer_id}")
-        print(f"  - line_id: {instance.line_id}")
         
         # Update line items if provided
         if details_data is not None:
             instance.details.all().delete()
             for detail in details_data:
-                billing_item_obj = detail.get('billing_item_id')
-                cargo_size_obj = detail.get('cargo_size_id')
-                
-                # Convert objects to IDs
-                billing_item_id = billing_item_obj.id if hasattr(billing_item_obj, 'id') else billing_item_obj
-                cargo_size_id = cargo_size_obj.id if hasattr(cargo_size_obj, 'id') else cargo_size_obj
-                
                 QuotationLineItem.objects.create(
                     quotation=instance,
-                    billing_item_id=billing_item_id,
-                    cargo_size_id=cargo_size_id,
+                    billing_item_id=detail.get('billing_item_id') or (detail.get('billing_item').id if detail.get('billing_item') else None),
+                    cargo_size_id=detail.get('cargo_size_id') or (detail.get('cargo_size').id if detail.get('cargo_size') else None),
                     quantity=detail.get('quantity', 1),
                     rate=detail.get('rate', 0),
                     vat_percentage=detail.get('vat_percentage', 0),

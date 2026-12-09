@@ -1,9 +1,12 @@
 from rest_framework import viewsets, status
+from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
-from .models import Quotation
+from django.http import HttpResponse
+from django.template.loader import render_to_string
+from .models import Quotation, QuotationLineItem
 from .serializers import QuotationSerializer
 
 
@@ -17,6 +20,8 @@ class QuotationViewSet(viewsets.ModelViewSet):
     - GET /quotations/{id}/ - Retrieve specific quotation
     - PUT /quotations/{id}/ - Update quotation
     - DELETE /quotations/{id}/ - Delete quotation
+    - POST /quotations/truncate_all/ - Delete all quotations for the client
+    - GET /quotations/{id}/print/ - Print quotation as HTML or PDF
     """
     
     permission_classes = [IsAuthenticated]
@@ -45,3 +50,100 @@ class QuotationViewSet(viewsets.ModelViewSet):
             fy_code=fy_code,
             created_by=self.request.user.username
         )
+
+    def perform_destroy(self, instance):
+        """
+        Delete quotation and all associated line items.
+        This ensures cascading delete works properly.
+        """
+        # Delete line items explicitly (cascading will handle this, but being explicit)
+        QuotationLineItem.objects.filter(quotation=instance).delete()
+        
+        # Delete the quotation (triggers CASCADE for any remaining items)
+        instance.delete()
+
+    @action(detail=False, methods=['post'])
+    def truncate_all(self, request):
+        """
+        Truncate all quotations for the current client.
+        POST /transactions/quotations/truncate_all/
+        """
+        client_id = request.user.client_id
+        queryset = Quotation.objects.filter(client_id=client_id)
+        count, _ = queryset.delete()
+        return Response({
+            'detail': f'Successfully deleted {count} quotations',
+            'count': count
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'])
+    def print(self, request, pk=None):
+        """
+        Generate printable quotation as HTML
+        GET /transactions/quotations/{id}/print/
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+        
+        quotation = self.get_object()
+        
+        # Get company info
+        from apps.accounts.models import Company
+        company = Company.objects.filter(client_id=request.user.client_id).first()
+        
+        # Debug: Log company and logo info
+        logger.info(f"Company: {company}")
+        logger.info(f"Company logo_url: {company.logo_url if company else 'No company'}")
+        
+        # Get all related data
+        line_items = quotation.details.all()
+        
+        # Calculate totals in Python with proper VAT handling
+        subtotal = 0
+        total_vat = 0
+        
+        for item in line_items:
+            # Calculate gross value (quantity * rate)
+            gross_value = float(item.quantity) * float(item.rate)
+            item.gross_value = gross_value
+            
+            # VAT calculation
+            vat_percent = float(item.vat_percentage or 0)
+            item.vat_percent = vat_percent
+            
+            subtotal += gross_value
+            total_vat += float(item.vat_amount or 0)
+        
+        discount = 0  # Can be extended later
+        grand_total = subtotal - discount + total_vat
+        
+        # Get logo URL and convert to absolute URL if relative
+        logo_url = ""
+        if company and company.logo_url:
+            logo_url = company.logo_url
+            # If it's a relative path, convert to absolute URL
+            if logo_url.startswith('/'):
+                logo_url = request.build_absolute_uri(logo_url)
+            logger.info(f"Using logo_url: {logo_url}")
+        
+        # Prepare context for template
+        context = {
+            'quotation': quotation,
+            'company': company,
+            'line_items': line_items,
+            'subtotal': subtotal,
+            'total_vat': total_vat,
+            'discount': discount,
+            'grand_total': grand_total,
+            'logo_url': logo_url,
+            'user': request.user,
+        }
+        
+        # Render HTML template
+        html_content = render_to_string('quotation_print.html', context)
+        
+        return Response({
+            'html': html_content,
+            'quotation_id': quotation.id,
+            'date': quotation.date.isoformat()
+        }, status=status.HTTP_200_OK)

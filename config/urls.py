@@ -16,9 +16,9 @@ Including another URLconf
 """
 
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -27,15 +27,10 @@ urlpatterns = [
     path("api/transactions/", include("apps.transactions.urls")),
 ]
 
-# Company logos are public assets and need to remain available in production.
-logo_media_url = f"{settings.MEDIA_URL.rstrip('/')}/logos/"
-urlpatterns += static(
-    logo_media_url,
-    document_root=settings.MEDIA_ROOT / "logos",
-    insecure=True,
-)
-urlpatterns += static(
-    f"/api{logo_media_url}",
-    document_root=settings.MEDIA_ROOT / "logos",
-    insecure=True,
-)
+# Company logos are public assets. Keep the route scoped to logos only.
+logo_media_path = f"{settings.MEDIA_URL.strip('/')}/logos/"
+logo_media_kwargs = {"document_root": settings.MEDIA_ROOT / "logos"}
+urlpatterns += [
+    re_path(rf"^{logo_media_path}(?P<path>.*)$", serve, logo_media_kwargs),
+    re_path(rf"^api/{logo_media_path}(?P<path>.*)$", serve, logo_media_kwargs),
+]

@@ -27,6 +27,10 @@ urlpatterns = [
     path("api/transactions/", include("apps.transactions.urls")),
 ]
 
-# Serve media files in development
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+# Company logos are public assets and need to remain available in production.
+logo_media_url = f"{settings.MEDIA_URL.rstrip('/')}/logos/"
+urlpatterns += static(
+    logo_media_url,
+    document_root=settings.MEDIA_ROOT / "logos",
+    insecure=True,
+)

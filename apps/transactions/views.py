@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from django.http import HttpResponse
 from django.template.loader import render_to_string
+from django.conf import settings
 from .models import Quotation, QuotationLineItem
 from .serializers import QuotationSerializer
 
@@ -121,8 +122,9 @@ class QuotationViewSet(viewsets.ModelViewSet):
         logo_url = ""
         if company and company.logo_url:
             logo_url = company.logo_url
-            # If it's a relative path, convert to absolute URL
-            if logo_url.startswith('/'):
+            if logo_url.startswith(settings.MEDIA_URL):
+                logo_url = f"//{request.get_host()}/api{logo_url}"
+            elif logo_url.startswith('/'):
                 logo_url = request.build_absolute_uri(logo_url)
             logger.info(f"Using logo_url: {logo_url}")
         

@@ -34,3 +34,8 @@ urlpatterns += static(
     document_root=settings.MEDIA_ROOT / "logos",
     insecure=True,
 )
+urlpatterns += static(
+    f"/api{logo_media_url}",
+    document_root=settings.MEDIA_ROOT / "logos",
+    insecure=True,
+)

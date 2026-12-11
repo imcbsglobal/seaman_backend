@@ -177,18 +177,31 @@ class Line(NamedMaster):
 
 class Customer(NamedMaster):
     phone = models.CharField(max_length=30, blank=True)
-    address = models.CharField(max_length=255, blank=True)
+    phone_2 = models.CharField(max_length=30, blank=True)  # Phone 2
+    email = models.EmailField(blank=True)
+    address = models.CharField(max_length=255, blank=True)  # Address 1
+    address_2 = models.CharField(max_length=255, blank=True)  # Address 2
+    address_3 = models.CharField(max_length=255, blank=True)  # Address 3
     country = models.CharField(max_length=100, blank=True)
+    vat_no = models.CharField(max_length=50, blank=True)  # VAT Number
+    contact_person_name = models.CharField(max_length=150, blank=True)  # Contact Person Name
 
 
 class User(NamedMaster):
     """User master for managing company users (non-admin)."""
+    
+    ROLE_CHOICES = [
+        ("user", "User"),
+        ("admin", "Admin"),
+    ]
+    
     username = models.CharField(max_length=100, default="")  # Username for login
     email = models.EmailField(blank=True)
     password = models.CharField(max_length=255, blank=True)  # Hashed password
     phone = models.CharField(max_length=30, blank=True)
-    role = models.CharField(max_length=50, blank=True)  # e.g., Manager, Executive, Operator
-    department = models.CharField(max_length=100, blank=True)
+    address = models.CharField(max_length=255, blank=True)  # User address
+    country = models.CharField(max_length=100, blank=True)  # User country
+    role = models.CharField(max_length=50, choices=ROLE_CHOICES, default="user")  # User or Admin
     is_active = models.BooleanField(default=True)
     central_id = models.IntegerField(null=True, blank=True)  # Reference to central user ID
     synced_to_central = models.BooleanField(default=False)  # Track sync status

@@ -147,3 +147,48 @@ class LoginToken(models.Model):
 
     def __str__(self):
         return f"{self.username} ({self.token_type}) - {self.created_at}"
+
+
+class UserPermission(models.Model):
+    """User menu access permissions"""
+    
+    MENU_CHOICES = [
+        ("dashboard", "Dashboard"),
+        ("seaexport", "Sea Export"),
+        ("seaexport.quotation", "Sea Export - Quotation"),
+        ("seaexport.booking", "Sea Export - Booking"),
+        ("master", "Master"),
+        ("master.customer", "Master - Customer"),
+        ("master.user", "Master - User"),
+        ("master.currency", "Master - Currency"),
+        ("master.tax", "Master - Tax"),
+        ("master.billingitem", "Master - Billing Item"),
+        ("master.vessel", "Master - Vessel"),
+        ("master.location", "Master - Location"),
+        ("master.unit", "Master - Unit"),
+        ("master.port", "Master - Port"),
+        ("master.airport", "Master - Airport"),
+        ("master.flight", "Master - Flight"),
+        ("master.cargosize", "Master - Cargo Size"),
+        ("master.cargotype", "Master - Cargo Type"),
+        ("master.line", "Master - Line"),
+        ("report", "Report"),
+        ("report.quotation", "Report - Quotation"),
+    ]
+    
+    client_id = models.CharField(max_length=50, db_index=True)
+    username = models.CharField(max_length=150, db_index=True)
+    menu = models.CharField(max_length=50, choices=MENU_CHOICES)
+    allowed = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        unique_together = ("client_id", "username", "menu")
+        indexes = [
+            models.Index(fields=['client_id', 'username']),
+            models.Index(fields=['client_id', 'username', 'allowed']),
+        ]
+    
+    def __str__(self):
+        return f"{self.username}: {self.menu} - {self.allowed}"

@@ -14,6 +14,8 @@ from .views import (
     UserLoginView,
     ChangePasswordView,
     ClearDeveloperDataView,
+    UserPermissionsView,
+    UserControlListView,
 )
 
 urlpatterns = [
@@ -30,4 +32,6 @@ urlpatterns = [
     path("company/", CompanyView.as_view()),
     path("me/", MeView.as_view()),
     path("developer/clear-data/", ClearDeveloperDataView.as_view()),
+    path("user-control/users/", UserControlListView.as_view()),
+    path("user-control/permissions/<str:username>/", UserPermissionsView.as_view()),
 ]

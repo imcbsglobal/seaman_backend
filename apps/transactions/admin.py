@@ -13,7 +13,7 @@ class QuotationAdmin(admin.ModelAdmin):
         'is_active',
         'created_at'
     ]
-    list_filter = ['date', 'is_active', 'client_id', 'customer', 'line', 'rate_type', 'danger_goods']
+    list_filter = ['date', 'is_active', 'client_id', 'customer', 'line', 'rate_type', 'goods_type', 'status']
     search_fields = ['customer__name', 'id']
     
     fieldsets = (
@@ -31,11 +31,14 @@ class QuotationAdmin(admin.ModelAdmin):
                 'rate_type',
                 'destination_from',
                 'destination_to',
-                'danger_goods'
+                'goods_type'
             )
         }),
         ('Tax Settings', {
             'fields': ('include_tax',)
+        }),
+        ('Status', {
+            'fields': ('status',)
         }),
         ('Metadata', {
             'fields': (

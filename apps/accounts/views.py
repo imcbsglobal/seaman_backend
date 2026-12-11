@@ -665,3 +665,90 @@ class ClearDeveloperDataView(APIView):
             return Response({
                 'detail': f'Error clearing data: {str(e)}'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+
+class UserPermissionsView(APIView):
+    """Get/update user permissions for menu access"""
+    permission_classes = [IsAuthenticated, IsClientAdmin]
+    
+    def get(self, request, username):
+        """Get all permissions for a user"""
+        client_id = request.session.get("client_id")
+        
+        # Get all available menus
+        from .models import UserPermission
+        all_menus = dict(UserPermission.MENU_CHOICES)
+        
+        # Get user's permissions from database
+        user_perms = UserPermission.objects.filter(
+            client_id=client_id,
+            username=username
+        ).values_list('menu', 'allowed')
+        
+        perm_dict = {menu: allowed for menu, allowed in user_perms}
+        
+        # Build response with all menus and their permission status
+        result = []
+        for menu_key, menu_label in all_menus.items():
+            # Default to True if no permission record (grant access by default)
+            allowed = perm_dict.get(menu_key, True)
+            result.append({
+                "menu": menu_key,
+                "label": menu_label,
+                "allowed": allowed
+            })
+        
+        return Response(result)
+    
+    def patch(self, request, username):
+        """Update permissions for a user"""
+        client_id = request.session.get("client_id")
+        permissions = request.data.get('permissions', {})
+        
+        from .models import UserPermission
+        
+        # Update or create permissions
+        for menu, allowed in permissions.items():
+            UserPermission.objects.update_or_create(
+                client_id=client_id,
+                username=username,
+                menu=menu,
+                defaults={'allowed': allowed}
+            )
+        
+        return Response({"detail": "Permissions updated"}, status=status.HTTP_200_OK)
+
+
+class UserControlListView(APIView):
+    """Get all users in a company for user control assignment"""
+    permission_classes = [IsAuthenticated, IsClientAdmin]
+    
+    def get(self, request):
+        """List all users in the company from User Master"""
+        import sys
+        
+        # Get client_id from request.user (populated by JWT token)
+        client_id = getattr(request.user, 'client_id', None)
+        
+        print(f"\n=== UserControlListView DEBUG ===", file=sys.stderr)
+        print(f"User: {request.user}", file=sys.stderr)
+        print(f"User class: {type(request.user).__name__}", file=sys.stderr)
+        print(f"Client ID: {client_id}", file=sys.stderr)
+        
+        if not client_id:
+            print(f"ERROR: client_id is None!", file=sys.stderr)
+            return Response([], status=200)  # Return empty for now
+        
+        # Query from User Master (apps.masters.User) instead of ClientUser
+        from apps.masters.models import User as UserMaster
+        
+        users_qs = UserMaster.objects.filter(client_id=client_id, is_active=True)
+        users_list = list(users_qs.values('username', 'name', 'email', 'phone').order_by('name'))
+        
+        print(f"Query: client_id={client_id}, is_active=True", file=sys.stderr)
+        print(f"Results: {len(users_list)} users", file=sys.stderr)
+        for u in users_list:
+            print(f"  - {u['name']} ({u['username']})", file=sys.stderr)
+        
+        return Response(users_list)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Quotation - QT-{{ quotation.id }}</title>
+<title>Q{{ quotation.id }}_{{ quotation.customer.name }}</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Segoe UI',Arial,sans-serif;background:#e9edf2;color:#1b2a41;font-size:11px;line-height:1.5}
@@ -95,7 +95,7 @@ tbody td{padding:6px 8px;border-bottom:1px solid #e5e9ef}
       <div class="kv">
         <span>Name</span><b>: {{ quotation.customer.name }}</b>
         <span>Phone</span><span>: {{ quotation.customer.phone|default:"-" }}</span>
-        <span>Address</span><span>: {{ quotation.customer.address|default:"-" }}</span>
+        <span>Address</span><span>: {% if quotation.customer.address or quotation.customer.address_2 or quotation.customer.address_3 %}{% spaceless %}{% if quotation.customer.address %}{{ quotation.customer.address }}{% endif %}{% if quotation.customer.address_2 %}, {{ quotation.customer.address_2 }}{% endif %}{% if quotation.customer.address_3 %}, {{ quotation.customer.address_3 }}{% endif %}{% endspaceless %}{% else %}-{% endif %}</span>
         <span>Country</span><span>: {{ quotation.customer.country|default:"-" }}</span>
       </div>
     </div>
@@ -105,8 +105,7 @@ tbody td{padding:6px 8px;border-bottom:1px solid #e5e9ef}
         <span>From port</span><b>: {{ quotation.destination_from.name|default:"-" }}</b>
         <span>To port</span><b>: {{ quotation.destination_to.name|default:"-" }}</b>
         <span>Line</span><span>: {{ quotation.line.name|default:"-" }}</span>
-        <span>Rate type</span><span>: {{ quotation.rate_type|default:"-" }}</span>
-        <span>Dangerous</span><span>: {% if quotation.dangerous_goods %}Yes{% else %}No{% endif %}</span>
+        <span>Goods type</span><span>: {{ quotation.goods_type|default:"-" }}</span>
       </div>
     </div>
   </div>

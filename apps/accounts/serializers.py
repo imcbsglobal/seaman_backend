@@ -49,5 +49,27 @@ class CompanyUpdateSerializer(serializers.Serializer):
         return value
 
 
+from rest_framework import serializers
+from .models import UserPermission
+
+
 class ChangePasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(min_length=6, trim_whitespace=False)
+
+
+class UserPermissionSerializer(serializers.ModelSerializer):
+    menu_label = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = UserPermission
+        fields = ["id", "menu", "menu_label", "allowed", "created_at", "updated_at"]
+    
+    def get_menu_label(self, obj):
+        return dict(UserPermission.MENU_CHOICES).get(obj.menu, obj.menu)
+
+
+class UserPermissionsUpdateSerializer(serializers.Serializer):
+    """Update multiple permissions for a user at once"""
+    permissions = serializers.ListField(
+        child=serializers.DictField(child=serializers.BooleanField())
+    )

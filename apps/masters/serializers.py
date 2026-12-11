@@ -147,9 +147,23 @@ class LineSerializer(CodedSerializer):
 
 
 class CustomerSerializer(CodedSerializer):
+    # Computed field that combines all address lines
+    full_address = serializers.SerializerMethodField()
+    
     class Meta:
         model = Customer
-        fields = ["id", "code", "name", "fy_code", "phone", "address", "country"]
+        fields = ["id", "code", "name", "fy_code", "phone", "phone_2", "email", "address", "address_2", "address_3", "country", "vat_no", "contact_person_name", "full_address"]
+    
+    def get_full_address(self, obj):
+        """Combine all address lines separated by comma"""
+        addresses = []
+        if obj.address:
+            addresses.append(obj.address.strip())
+        if obj.address_2:
+            addresses.append(obj.address_2.strip())
+        if obj.address_3:
+            addresses.append(obj.address_3.strip())
+        return ", ".join(addresses) if addresses else ""
 
 
 class UserSerializer(CodedSerializer):
@@ -158,5 +172,5 @@ class UserSerializer(CodedSerializer):
     
     class Meta:
         model = User
-        fields = ["id", "code", "name", "username", "email", "password", "phone", "role", "department", "is_active", "fy_code", "client_id", "central_id", "synced_to_central"]
+        fields = ["id", "code", "name", "username", "email", "password", "phone", "role", "address", "country", "is_active", "fy_code", "client_id", "central_id", "synced_to_central"]
         read_only_fields = ["central_id", "synced_to_central", "client_id", "fy_code"]

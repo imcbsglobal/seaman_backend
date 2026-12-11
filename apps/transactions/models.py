@@ -13,9 +13,16 @@ class Quotation(models.Model):
         ("CONTRACT", "Contract"),
     ]
     
-    DANGER_GOODS_CHOICES = [
-        ("YES", "Yes"),
-        ("NO", "No"),
+    GOODS_TYPE_CHOICES = [
+        ("DANGEROUS", "Dangerous"),
+        ("FAK", "FAK"),
+        ("IMCO_CARGO", "IMCO Cargo"),
+    ]
+    
+    STATUS_CHOICES = [
+        ("PENDING", "Pending"),
+        ("CLOSED", "Closed"),
+        ("REJECTED", "Rejected"),
     ]
     
     # Multi-tenancy support
@@ -34,10 +41,16 @@ class Quotation(models.Model):
     rate_type = models.CharField(max_length=20, choices=RATE_TYPE_CHOICES, default="SPOT")
     destination_from = models.ForeignKey(Port, on_delete=models.PROTECT, null=True, blank=True, related_name='quotations_from')
     destination_to = models.ForeignKey(Port, on_delete=models.PROTECT, null=True, blank=True, related_name='quotations_to')
-    danger_goods = models.CharField(max_length=5, choices=DANGER_GOODS_CHOICES, default="NO")
+    goods_type = models.CharField(max_length=20, choices=GOODS_TYPE_CHOICES, default="FAK")
     
     # Tax Settings
     include_tax = models.BooleanField(default=True, help_text="Whether to include tax in line items")
+    
+    # Status
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PENDING")
+    
+    # Remarks
+    remarks = models.TextField(blank=True, default="", help_text="Additional remarks or notes")
     
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)

@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404
+import sys
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -112,24 +113,38 @@ class UserLoginView(APIView):
             role=role, username=user.username, client_id=client_id
         )
         
-        # Store both tokens in database using bulk_create for speed
-        LoginToken.objects.bulk_create([
-            LoginToken(
+        import sys
+        print(f"[LOGIN_DEBUG] Creating tokens. Access JTI: {access_jti}, Refresh JTI: {refresh_jti}", file=sys.stderr)
+        
+        # Store both tokens in database using get_or_create for idempotency
+        try:
+            access_token_obj, access_created = LoginToken.objects.get_or_create(
                 token_jti=access_jti,
-                token_type="access",
-                client_id=client_id,
-                username=user.username,
-                role=role
-            ),
-            LoginToken(
-                token_jti=refresh_jti,
-                token_type="refresh",
-                client_id=client_id,
-                username=user.username,
-                role=role,
-                access_token_jti=access_jti
+                defaults={
+                    'token_type': 'access',
+                    'client_id': client_id,
+                    'username': user.username,
+                    'role': role,
+                    'is_valid': True
+                }
             )
-        ])
+            refresh_token_obj, refresh_created = LoginToken.objects.get_or_create(
+                token_jti=refresh_jti,
+                defaults={
+                    'token_type': 'refresh',
+                    'client_id': client_id,
+                    'username': user.username,
+                    'role': role,
+                    'access_token_jti': access_jti,
+                    'is_valid': True
+                }
+            )
+            print(f"[LOGIN_DEBUG] Tokens stored successfully. Access created: {access_created}, Refresh created: {refresh_created}", file=sys.stderr)
+        except Exception as e:
+            print(f"[LOGIN_DEBUG] Error creating tokens: {str(e)}", file=sys.stderr)
+            import traceback
+            traceback.print_exc(file=sys.stderr)
+            raise
         
         return Response(
             {
@@ -175,7 +190,8 @@ class SuperAdminLoginView(APIView):
             token_type="access",
             client_id="",
             username=username,
-            role="superadmin"
+            role="superadmin",
+            is_valid=True
         )
         LoginToken.objects.create(
             token_jti=refresh_jti,
@@ -183,7 +199,8 @@ class SuperAdminLoginView(APIView):
             client_id="",
             username=username,
             role="superadmin",
-            access_token_jti=access_jti
+            access_token_jti=access_jti,
+            is_valid=True
         )
         
         return Response({
@@ -279,7 +296,8 @@ class RefreshTokenView(APIView):
             token_type="access",
             client_id=payload.get("client_id", ""),
             username=payload["username"],
-            role=payload["role"]
+            role=payload["role"],
+            is_valid=True
         )
         LoginToken.objects.create(
             token_jti=new_refresh_jti,
@@ -287,7 +305,8 @@ class RefreshTokenView(APIView):
             client_id=payload.get("client_id", ""),
             username=payload["username"],
             role=payload["role"],
-            access_token_jti=new_access_jti
+            access_token_jti=new_access_jti,
+            is_valid=True
         )
 
         return Response({
@@ -652,6 +671,37 @@ class ClearDeveloperDataView(APIView):
                 deleted_count, _ = model.objects.filter(client_id=client_id).delete()
                 summary[table_name] = deleted_count
                 total_deleted += deleted_count
+            
+            # Reset sequences for PostgreSQL to restart IDs from 1
+            from django.db import connection
+            with connection.cursor() as cursor:
+                # Map table names to their actual database table and sequence names
+                table_sequence_map = {
+                    'quotations': 'transactions_quotation',
+                    'airports': 'masters_airport',
+                    'billing_items': 'masters_billingitem',
+                    'cargo_sizes': 'masters_cargosize',
+                    'cargo_types': 'masters_cargotype',
+                    'customers': 'masters_customer',
+                    'flights': 'masters_flight',
+                    'lines': 'masters_line',
+                    'locations': 'masters_location',
+                    'ports': 'masters_port',
+                    'units': 'masters_unit',
+                    'vessels': 'masters_vessel',
+                }
+                
+                for table_name in selected_order:
+                    if table_name in table_sequence_map:
+                        table_db_name = table_sequence_map[table_name]
+                        sequence_name = f"{table_db_name}_id_seq"
+                        
+                        try:
+                            # Reset sequence to 1
+                            cursor.execute(f"ALTER SEQUENCE {sequence_name} RESTART WITH 1;")
+                        except Exception as seq_error:
+                            # Silently continue if sequence doesn't exist
+                            print(f"[SEQUENCE_RESET] Warning resetting {sequence_name}: {str(seq_error)}", file=sys.stderr)
             
             return Response({
                 'detail': f'Successfully cleared {len(selected_order)} table(s)',

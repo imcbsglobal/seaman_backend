@@ -95,7 +95,7 @@ class QuotationLineItem(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'transactions_quotation_line_item'
+        db_table = 'transactions_quotation_details'
         ordering = ['quotation', 'created_at']
         indexes = [
             models.Index(fields=['quotation', 'created_at']),

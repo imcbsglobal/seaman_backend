@@ -174,6 +174,8 @@ class UserPermission(models.Model):
         ("master.line", "Master - Line"),
         ("report", "Report"),
         ("report.quotation", "Report - Quotation"),
+        ("usercontrol", "User Control"),
+        ("developer", "Developer Option"),
     ]
     
     client_id = models.CharField(max_length=50, db_index=True)

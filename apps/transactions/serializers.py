@@ -111,6 +111,7 @@ class QuotationSerializer(serializers.ModelSerializer):
         model = Quotation
         fields = [
             'id',
+            'quotation_number',
             'date',
             'validity_date',
             'line',
@@ -132,7 +133,7 @@ class QuotationSerializer(serializers.ModelSerializer):
             'created_by',
             'is_active',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'line_detail', 'customer_detail', 'destination_from_detail', 'destination_to_detail']
+        read_only_fields = ['id', 'quotation_number', 'created_at', 'updated_at', 'line_detail', 'customer_detail', 'destination_from_detail', 'destination_to_detail']
 
     def create(self, validated_data):
         """Create quotation with nested details"""

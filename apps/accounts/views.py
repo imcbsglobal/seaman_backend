@@ -720,11 +720,28 @@ class ClearDeveloperDataView(APIView):
 
 class UserPermissionsView(APIView):
     """Get/update user permissions for menu access"""
-    permission_classes = [IsAuthenticated, IsClientAdmin]
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated(), IsClientUser()]
+        return [IsAuthenticated(), IsClientAdmin()]
     
     def get(self, request, username):
         """Get all permissions for a user"""
-        client_id = request.session.get("client_id")
+        if request.user.role != "admin" and request.user.username != username:
+            return Response(
+                {"error": "You can only view your own permissions"},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Get client_id from JWT token (request.user)
+        client_id = getattr(request.user, 'client_id', None)
+        
+        if not client_id:
+            return Response(
+                {"error": "Client ID not found in authentication token"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         # Get all available menus
         from .models import UserPermission
@@ -741,8 +758,9 @@ class UserPermissionsView(APIView):
         # Build response with all menus and their permission status
         result = []
         for menu_key, menu_label in all_menus.items():
-            # Default to True if no permission record (grant access by default)
-            allowed = perm_dict.get(menu_key, True)
+            # Default to False if no permission record (deny access by default)
+            # This is the safest default - only grant what's explicitly allowed
+            allowed = perm_dict.get(menu_key, False)
             result.append({
                 "menu": menu_key,
                 "label": menu_label,
@@ -753,7 +771,15 @@ class UserPermissionsView(APIView):
     
     def patch(self, request, username):
         """Update permissions for a user"""
-        client_id = request.session.get("client_id")
+        # Get client_id from JWT token (request.user)
+        client_id = getattr(request.user, 'client_id', None)
+        
+        if not client_id:
+            return Response(
+                {"error": "Client ID not found in authentication token"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
         permissions = request.data.get('permissions', {})
         
         from .models import UserPermission

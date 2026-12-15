@@ -305,8 +305,7 @@ def sync_tax_to_central(tax_obj, tax_type="india"):
             if status_code == 201:
                 central_id = response.get("id")
                 tax_obj.central_id = central_id
-                tax_obj.synced_to_central = True
-                tax_obj.save(update_fields=["central_id", "synced_to_central"])
+                tax_obj.save(update_fields=["central_id"])
                 return True, f"{tax_type.title()} tax synced to central database", central_id
             else:
                 error_msg = str(response) if isinstance(response, dict) else f"Central API returned {status_code}"
@@ -322,8 +321,6 @@ def sync_tax_to_central(tax_obj, tax_type="india"):
             )
             
             if status_code == 200:
-                tax_obj.synced_to_central = True
-                tax_obj.save(update_fields=["synced_to_central"])
                 return True, f"{tax_type.title()} tax updated in central database", tax_obj.central_id
             else:
                 error_msg = str(response) if isinstance(response, dict) else f"Central API returned {status_code}"
@@ -355,9 +352,8 @@ def delete_tax_from_central_db(tax_obj, tax_type="india"):
         status_code = delete_tax_from_central(tax_obj.central_id, tax_type=tax_type)
         
         if status_code == 204:
-            tax_obj.synced_to_central = False
             tax_obj.central_id = None
-            tax_obj.save(update_fields=["central_id", "synced_to_central"])
+            tax_obj.save(update_fields=["central_id"])
             return True, f"{tax_type.title()} tax deleted from central database"
         else:
             return False, f"Central API returned {status_code}"

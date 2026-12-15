@@ -144,8 +144,9 @@ def put_tax_to_central(client_id, tax_id, tax_data, tax_type="india"):
     """
     Update a tax record in the central API.
     """
-    endpoint = f"/api/tax-master/{tax_type}/{tax_id}/"
+    endpoint = f"/api/tax-master/{tax_type}/"
     tax_data["client_id"] = client_id
+    tax_data["id"] = tax_id
     res = _request("PUT", endpoint, json=tax_data)
     try:
         data = res.json()

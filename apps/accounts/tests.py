@@ -1,10 +1,13 @@
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from django.test import TestCase
+from rest_framework.test import APIRequestFactory, force_authenticate
 
-from .central import fetch_financial_years
-from .models import FinancialYearSetup
+from .central import fetch_financial_years, put_tax_to_central
+from .models import FinancialYearSetup, UserPermission
 from .sync import sync_from_central
+from .views import UserPermissionsView
 
 
 class FinancialYearSyncTests(TestCase):
@@ -57,3 +60,92 @@ class FinancialYearSyncTests(TestCase):
             [("FY-2026-2027", "CLOSED"), ("FY-2027-2028", "OPEN")],
         )
         self.assertEqual(company.fy_code, "FY-2027-2028")
+
+
+class TaxMasterApiTests(TestCase):
+    @patch("apps.accounts.central._request")
+    def test_put_uses_collection_endpoint_and_record_id_in_body(self, request):
+        request.return_value.json.return_value = {"id": 42}
+        tax_data = {"code": "VAT20", "name": "VAT 20%"}
+
+        status_code, response = put_tax_to_central(
+            "CLIENT-A", 42, tax_data, tax_type="other"
+        )
+
+        self.assertEqual(status_code, request.return_value.status_code)
+        self.assertEqual(response, {"id": 42})
+        request.assert_called_once_with(
+            "PUT",
+            "/api/tax-master/other/",
+            json={
+                "code": "VAT20",
+                "name": "VAT 20%",
+                "client_id": "CLIENT-A",
+                "id": 42,
+            },
+        )
+
+
+class UserPermissionsApiTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        UserPermission.objects.create(
+            client_id="CLIENT-A",
+            username="demo",
+            menu="master.customer",
+            allowed=False,
+        )
+
+    def request_permissions(self, username, role="user", token_username="demo"):
+        request = self.factory.get(f"/user-control/permissions/{username}/")
+        force_authenticate(
+            request,
+            user=SimpleNamespace(
+                is_authenticated=True,
+                pk=1,
+                id=1,
+                client_id="CLIENT-A",
+                username=token_username,
+                role=role,
+            ),
+        )
+        return UserPermissionsView.as_view()(request, username=username)
+
+    def test_user_can_read_own_permissions(self):
+        response = self.request_permissions("demo")
+
+        self.assertEqual(response.status_code, 200)
+        permission = next(p for p in response.data if p["menu"] == "master.customer")
+        self.assertFalse(permission["allowed"])
+
+    def test_user_cannot_read_another_users_permissions(self):
+        response = self.request_permissions("other")
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_can_read_other_users_permissions(self):
+        response = self.request_permissions("demo", role="admin", token_username="admin")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_user_cannot_update_permissions(self):
+        request = self.factory.patch(
+            "/user-control/permissions/demo/",
+            {"permissions": {"master.customer": True}},
+            format="json",
+        )
+        force_authenticate(
+            request,
+            user=SimpleNamespace(
+                is_authenticated=True,
+                pk=1,
+                id=1,
+                client_id="CLIENT-A",
+                username="demo",
+                role="user",
+            ),
+        )
+
+        response = UserPermissionsView.as_view()(request, username="demo")
+
+        self.assertEqual(response.status_code, 403)

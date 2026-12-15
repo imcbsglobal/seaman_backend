@@ -142,6 +142,11 @@ class CurrencyViewSet(ClientScopedViewSet):
 class TaxViewSet(ClientScopedViewSet):
     queryset = Tax.objects.all()
     serializer_class = TaxSerializer
+
+    @staticmethod
+    def _tax_type_for_company(company):
+        country = company.country if company else ""
+        return "india" if country.strip().casefold() == "india" else "other"
     
     def perform_create(self, serializer):
         client_id = self.request.user.client_id
@@ -149,10 +154,13 @@ class TaxViewSet(ClientScopedViewSet):
         fy_code = company.fy_code if company else ""
         
         # Save locally first
-        tax = serializer.save(client_id=client_id, fy_code=fy_code)
+        tax = serializer.save(
+            client_id=client_id,
+            fy_code=fy_code,
+            country=company.country if company else "",
+        )
         
-        # Determine tax type (india or other) - defaulting to india for now
-        tax_type = "india"
+        tax_type = self._tax_type_for_company(company)
         
         # Sync to central
         try:
@@ -165,8 +173,9 @@ class TaxViewSet(ClientScopedViewSet):
             print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
     
     def perform_update(self, serializer):
-        tax = serializer.save()
-        tax_type = "india"  # Defaulting to india
+        company = Company.objects.filter(client_id=self.request.user.client_id).only("country").first()
+        tax = serializer.save(country=company.country if company else "")
+        tax_type = self._tax_type_for_company(company)
         
         # Sync updated tax to central
         try:
@@ -179,7 +188,8 @@ class TaxViewSet(ClientScopedViewSet):
             print(f"⚠ Warning: Central sync error: {type(e).__name__}: {str(e)}")
     
     def perform_destroy(self, instance):
-        tax_type = "india"  # Defaulting to india
+        company = Company.objects.filter(client_id=self.request.user.client_id).only("country").first()
+        tax_type = self._tax_type_for_company(company)
         
         # Remove from central before deleting locally
         try:
@@ -249,6 +259,45 @@ class LineViewSet(ClientScopedViewSet):
 class CustomerViewSet(ClientScopedViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
+    
+    @action(detail=False, methods=['get'])
+    def next_code(self, request):
+        """
+        Get the next customer code to be used.
+        GET /masters/customers/next_code/
+        """
+        try:
+            # Get client_id from request
+            client_id = request.user.client_id
+            
+            # Get the last customer for this client
+            last_customer = Customer.objects.filter(client_id=client_id).order_by('-id').first()
+            
+            if last_customer and last_customer.code and last_customer.code.startswith('CUST'):
+                try:
+                    # Extract the number from the code
+                    last_num = int(last_customer.code.replace('CUST', ''))
+                    next_num = last_num + 1
+                except (ValueError, AttributeError):
+                    next_num = 1
+            else:
+                next_num = 1
+            
+            next_code = f"CUST{str(next_num).zfill(3)}"
+            
+            return Response(
+                {
+                    "code": next_code,
+                },
+                status=status.HTTP_200_OK
+            )
+        except Exception as e:
+            return Response(
+                {
+                    "error": str(e),
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 
 class UserViewSet(ClientScopedViewSet):
@@ -343,4 +392,43 @@ class UserViewSet(ClientScopedViewSet):
                     "message": str(e),
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+    
+    @action(detail=False, methods=['get'])
+    def next_code(self, request):
+        """
+        Get the next user code to be used.
+        GET /masters/users/next_code/
+        """
+        try:
+            # Get client_id from request
+            client_id = request.user.client_id
+            
+            # Get the last user for this client
+            last_user = User.objects.filter(client_id=client_id).order_by('-id').first()
+            
+            if last_user and last_user.code and last_user.code.startswith('USR'):
+                try:
+                    # Extract the number from the code
+                    last_num = int(last_user.code.replace('USR', ''))
+                    next_num = last_num + 1
+                except (ValueError, AttributeError):
+                    next_num = 1
+            else:
+                next_num = 1
+            
+            next_code = f"USR{str(next_num).zfill(3)}"
+            
+            return Response(
+                {
+                    "code": next_code,
+                },
+                status=status.HTTP_200_OK
+            )
+        except Exception as e:
+            return Response(
+                {
+                    "error": str(e),
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )

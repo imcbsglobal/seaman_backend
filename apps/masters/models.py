@@ -57,6 +57,7 @@ class Tax(models.Model):
     code = models.CharField(max_length=20)  # e.g., "GST18"
     name = models.CharField(max_length=100)  # e.g., "GST 18%"
     fy_code = models.CharField(max_length=30, blank=True, default="")  # Financial year code
+    country = models.CharField(max_length=100, blank=True, default="")
     
     # Tax type
     tax_type = models.CharField(max_length=50, choices=TAX_TYPE_CHOICES, default="GST", blank=True)
@@ -186,6 +187,29 @@ class Customer(NamedMaster):
     vat_no = models.CharField(max_length=50, blank=True)  # VAT Number
     contact_person_name = models.CharField(max_length=150, blank=True)  # Contact Person Name
 
+    def save(self, *args, **kwargs):
+        """Auto-generate customer code if not provided"""
+        if not self.code:
+            self.code = self.generate_customer_code()
+        super().save(*args, **kwargs)
+    
+    def generate_customer_code(self):
+        """Generate customer code in format: CUST001, CUST002, etc."""
+        # Get the last customer for this client
+        last_customer = Customer.objects.filter(client_id=self.client_id).order_by('-id').first()
+        
+        if last_customer and last_customer.code and last_customer.code.startswith('CUST'):
+            try:
+                # Extract the number from the code
+                last_num = int(last_customer.code.replace('CUST', ''))
+                next_num = last_num + 1
+            except (ValueError, AttributeError):
+                next_num = 1
+        else:
+            next_num = 1
+        
+        return f"CUST{str(next_num).zfill(3)}"
+
 
 class User(NamedMaster):
     """User master for managing company users (non-admin)."""
@@ -212,6 +236,29 @@ class User(NamedMaster):
             models.UniqueConstraint(fields=["client_id", "username"], name="masters_user_client_username_uniq"),
             models.UniqueConstraint(fields=["client_id", "email"], name="masters_user_client_email_uniq"),
         ]
+    
+    def save(self, *args, **kwargs):
+        """Auto-generate user code if not provided"""
+        if not self.code:
+            self.code = self.generate_user_code()
+        super().save(*args, **kwargs)
+    
+    def generate_user_code(self):
+        """Generate user code in format: USR001, USR002, etc."""
+        # Get the last user for this client
+        last_user = User.objects.filter(client_id=self.client_id).order_by('-id').first()
+        
+        if last_user and last_user.code and last_user.code.startswith('USR'):
+            try:
+                # Extract the number from the code
+                last_num = int(last_user.code.replace('USR', ''))
+                next_num = last_num + 1
+            except (ValueError, AttributeError):
+                next_num = 1
+        else:
+            next_num = 1
+        
+        return f"USR{str(next_num).zfill(3)}"
     
     def __str__(self):
         return f"{self.name} ({self.username}) - {self.email}"

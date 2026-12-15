@@ -29,6 +29,9 @@ class Quotation(models.Model):
     client_id = models.CharField(max_length=50, db_index=True)
     fy_code = models.CharField(max_length=30, blank=True, default="")  # Financial year code
     
+    # Quotation Number (formatted: SM-202412-001)
+    quotation_number = models.CharField(max_length=50, unique=True, db_index=True, editable=False)
+    
     # Basic Information
     date = models.DateField(default=timezone.now)
     validity_date = models.DateField(null=True, blank=True)
@@ -66,8 +69,44 @@ class Quotation(models.Model):
             models.Index(fields=['client_id', 'customer']),
         ]
     
+    def save(self, *args, **kwargs):
+        """Generate quotation number before saving if not already set"""
+        if not self.quotation_number:
+            self.quotation_number = self.generate_quotation_number()
+        super().save(*args, **kwargs)
+    
+    def generate_quotation_number(self):
+        """
+        Generate quotation number in format: SM2412-001
+        SM = prefix (Seaman)
+        2412 = year month (24 for 2024, 12 for December)
+        001 = sequential number for the month
+        Example: SM2412-001, SM2412-002, SM2501-001
+        """
+        from datetime import datetime
+        
+        # Prefix (SM for Seaman)
+        prefix = "SM"
+        
+        # Year month (YY + MM format: 2412 for Dec 2024)
+        now = datetime.now()
+        year_month = now.strftime("%y%m")
+        
+        # Get the sequential number for this month
+        month_quotations = Quotation.objects.filter(
+            quotation_number__startswith=f"{prefix}{year_month}",
+            is_active=True
+        ).count()
+        
+        # Next sequence number (001-based)
+        seq_number = str(month_quotations + 1).zfill(3)
+        
+        quotation_number = f"{prefix}{year_month}-{seq_number}"
+        
+        return quotation_number
+    
     def __str__(self):
-        return f"Quotation {self.id} - {self.customer} ({self.date})"
+        return f"{self.quotation_number} - {self.customer} ({self.date})"
 
 
 class QuotationLineItem(models.Model):

@@ -13,6 +13,12 @@ import io
 from weasyprint import HTML, CSS
 
 
+def quotation_currency(company):
+    code = (getattr(company, "currency_code", "") or "").strip().upper()
+    symbol = (getattr(company, "currency_symbol", "") or "").strip() or code
+    return {"currency_code": code, "currency_symbol": symbol, "currency_name": code}
+
+
 class QuotationViewSet(viewsets.ModelViewSet):
     """
     ViewSet for managing Quotations
@@ -101,24 +107,17 @@ class QuotationViewSet(viewsets.ModelViewSet):
         # Get all related data
         line_items = quotation.details.all()
         
-        # Calculate totals in Python with proper VAT handling
+        # Print totals exclude VAT; VAT details are not part of this print format.
         subtotal = 0
-        total_vat = 0
         
         for item in line_items:
             # Calculate gross value (quantity * rate)
             gross_value = float(item.quantity) * float(item.rate)
             item.gross_value = gross_value
-            
-            # VAT calculation
-            vat_percent = float(item.vat_percentage or 0)
-            item.vat_percent = vat_percent
-            
             subtotal += gross_value
-            total_vat += float(item.vat_amount or 0)
         
         discount = 0  # Can be extended later
-        grand_total = subtotal - discount + total_vat
+        grand_total = subtotal - discount
         
         # Get logo URL and convert to absolute URL if relative
         logo_url = ""
@@ -134,9 +133,9 @@ class QuotationViewSet(viewsets.ModelViewSet):
         context = {
             'quotation': quotation,
             'company': company,
+            **quotation_currency(company),
             'line_items': line_items,
             'subtotal': subtotal,
-            'total_vat': total_vat,
             'discount': discount,
             'grand_total': grand_total,
             'logo_url': logo_url,
@@ -175,24 +174,17 @@ class QuotationViewSet(viewsets.ModelViewSet):
         # Get all related data
         line_items = quotation.details.all()
         
-        # Calculate totals in Python with proper VAT handling
+        # Print totals exclude VAT; VAT details are not part of this print format.
         subtotal = 0
-        total_vat = 0
         
         for item in line_items:
             # Calculate gross value (quantity * rate)
             gross_value = float(item.quantity) * float(item.rate)
             item.gross_value = gross_value
-            
-            # VAT calculation
-            vat_percent = float(item.vat_percentage or 0)
-            item.vat_percent = vat_percent
-            
             subtotal += gross_value
-            total_vat += float(item.vat_amount or 0)
         
         discount = 0
-        grand_total = subtotal - discount + total_vat
+        grand_total = subtotal - discount
         
         # Get logo URL and convert to absolute URL if relative
         logo_url = ""
@@ -207,9 +199,9 @@ class QuotationViewSet(viewsets.ModelViewSet):
         context = {
             'quotation': quotation,
             'company': company,
+            **quotation_currency(company),
             'line_items': line_items,
             'subtotal': subtotal,
-            'total_vat': total_vat,
             'discount': discount,
             'grand_total': grand_total,
             'logo_url': logo_url,

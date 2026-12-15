@@ -27,7 +27,11 @@ class FinancialYearSyncTests(TestCase):
     @patch("apps.accounts.sync.fetch_user", return_value=None)
     @patch(
         "apps.accounts.sync.fetch_company",
-        return_value={"company_name": "Example", "country": "INDIA"},
+        return_value={
+            "company_name": "Example",
+            "country": "INDIA",
+            "currency_symbol": "₹",
+        },
     )
     @patch(
         "apps.accounts.sync.fetch_financial_years",
@@ -60,6 +64,7 @@ class FinancialYearSyncTests(TestCase):
             [("FY-2026-2027", "CLOSED"), ("FY-2027-2028", "OPEN")],
         )
         self.assertEqual(company.fy_code, "FY-2027-2028")
+        self.assertEqual(company.currency_symbol, "₹")
 
 
 class TaxMasterApiTests(TestCase):

@@ -53,6 +53,9 @@ def sync_from_central(client_id, username):
             client_defaults["logo_url"] = company.get("logo_url")
         for field in COMPANY_FIELDS:
             client_defaults[field] = company.get(field) or ""
+        currency_symbol = company.get("currency_symbol", company.get("currencySymbol"))
+        if currency_symbol is not None:
+            client_defaults["currency_symbol"] = currency_symbol or ""
     if year:
         client_defaults.update(
             country_code=year.get("country_code") or "",

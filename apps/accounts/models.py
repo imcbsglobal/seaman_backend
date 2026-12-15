@@ -23,6 +23,7 @@ class Company(models.Model):
     district = models.CharField(max_length=100, blank=True, default="")
     state = models.CharField(max_length=100, blank=True, default="")
     country = models.CharField(max_length=100, blank=True, default="")
+    currency_symbol = models.CharField(max_length=20, blank=True, default="")
     logo_url = models.CharField(max_length=500, blank=True, default="")
 
     # Open financial year (central, chosen by country at T-ERP sign-up)

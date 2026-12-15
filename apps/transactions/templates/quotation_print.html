@@ -116,9 +116,9 @@ tbody td{padding:6px 8px;border-bottom:1px solid #e5e9ef}
       <tr>
         <th>#</th><th>Cargo size</th><th>Particulars</th>
         <th class="r">Qty</th><th class="r">Rate</th><th class="r">Gross</th>
-        {# VAT columns - COMMENTED OUT
+        <!-- {# VAT columns - COMMENTED OUT
         <th class="r">VAT %</th><th class="r">VAT amt</th>
-        #}
+        #} -->
         <th class="r">Total</th>
       </tr>
     </thead>
@@ -131,11 +131,11 @@ tbody td{padding:6px 8px;border-bottom:1px solid #e5e9ef}
         <td class="r">{{ item.quantity }}</td>
         <td class="r">{{ item.rate|floatformat:2 }}</td>
         <td class="r">{{ item.gross_value|floatformat:2 }}</td>
-        {# VAT columns - COMMENTED OUT
+        <!-- {# VAT columns - COMMENTED OUT
         <td class="r">{{ item.vat_percent|floatformat:0 }}</td>
         <td class="r">{{ item.vat_amount|floatformat:2 }}</td>
-        #}
-        <td class="r"><b>{{ item.total|floatformat:2 }}</b></td>
+        #} -->
+        <td class="r"><b>{{ item.gross_value|floatformat:2 }}</b></td>
       </tr>
       {% empty %}
       <tr><td colspan="9" class="c">No line items</td></tr>
@@ -144,15 +144,15 @@ tbody td{padding:6px 8px;border-bottom:1px solid #e5e9ef}
   </table>
 
   <div class="tot">
-    <div><span>Gross value</span><span>₹ {{ subtotal|floatformat:2 }}</span></div>
-    {% if discount %}<div><span>Discount</span><span>₹ {{ discount|floatformat:2 }}</span></div>{% endif %}
-    {# VAT line - COMMENTED OUT
-    <div><span>VAT</span><span>₹ {{ total_vat|floatformat:2 }}</span></div>
-    #}
-    <div class="g"><span>Total Amount</span><span>₹ {{ grand_total|floatformat:2 }}</span></div>
+    <div><span>Gross value</span><span>{{ currency_symbol }} {{ subtotal|floatformat:2 }}</span></div>
+    {% if discount %}<div><span>Discount</span><span>{{ currency_symbol }} {{ discount|floatformat:2 }}</span></div>{% endif %}
+    <!-- {# VAT line - COMMENTED OUT
+    <div><span>VAT</span><span>{{ currency_symbol }} {{ total_vat|floatformat:2 }}</span></div>
+    #} -->
+    <div class="g"><span>Total Amount</span><span>{{ currency_symbol }} {{ grand_total|floatformat:2 }}</span></div>
   </div>
 
-  <div class="words"><strong>Amount in words:</strong> Indian Rupees {{ grand_total|floatformat:0 }} Only</div>
+  <div class="words"><strong>Amount in words:</strong> {{ currency_name }} {{ grand_total|floatformat:0 }} Only</div>
 
   <!-- Footer: Terms & Conditions + signatures -->
   <div class="foot">

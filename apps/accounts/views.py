@@ -45,6 +45,7 @@ def company_payload(c):
         "district": c.district,
         "state": c.state,
         "country": c.country,
+        "currencySymbol": c.currency_symbol,
         "logoUrl": c.logo_url,
         "currencyCode": c.currency_code,
         "financialYear": {
